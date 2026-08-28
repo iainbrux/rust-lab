@@ -87,9 +87,14 @@ because they block reading the reference code at all:
    compile, copy the snippet into the sandbox and build it there.
 2. **All practice happens in a separate sandbox repo**, `~/projects/rust-lab`.
    No shared state with `keyboard-cli` beyond reading it.
-3. **Claude may not write Rust in the sandbox.** Claude explains, hints, asks
+3. **HID captures are never copied into any repository.** The durable set lives
+   at `~/wh-captures` and a working copy sits in `keyboard-cli/captures`, which
+   is gitignored. They carry the device serial number. Phase 7 reads them in
+   place with `cat`, `jq` and short scripts. Nothing copies a `.jsonl` into
+   `rust-lab`, which is a GitHub repository even though it is private.
+4. **Claude may not write Rust in the sandbox.** Claude explains, hints, asks
    questions and reviews finished work. Iain types every line of Rust.
-4. **The schedule is irregular.** There is no weekly cadence. Every unit must be
+5. **The schedule is irregular.** There is no weekly cadence. Every unit must be
    resumable cold after an arbitrary gap, so all state lives on disk, never in a
    chat session or in Iain's head.
 
@@ -255,8 +260,9 @@ what makes cold restarts work.
 
 ## 9. Curriculum
 
-Twenty-four units, U00 to U23, across seven phases. All pointers below were
-verified against `keyboard-cli` on 2026-08-28.
+Twenty-eight units, U00 to U27, across nine phases. All pointers below were
+verified against `keyboard-cli` on 2026-08-28, and the Phase 7 protocol claims
+were verified against the captures in `~/wh-captures` on the same date.
 
 The shape follows directly from section 2. Phases 1 and 2 are the largest
 because ownership and the `&T` versus `&mut T` split are the only genuinely new
@@ -398,12 +404,65 @@ examples must be written into the briefs themselves.
   `Send` and `Sync` are the payoff for everything in Phases 1 and 2. Optional in
   the sense that it can be deferred, not skipped.
 
-### Phase 7: Graduation
+### Phase 7: How the bytes reach the hardware
 
-- **U22 Build a complete CLI.** In the sandbox, unaided: clap subcommands, a
+The most motivating material available, because it is the reason the repository
+exists. It is also a distinct skill from learning Rust: this phase teaches
+protocol reverse engineering, using Rust as the tool. It sits before graduation
+because U27 critiques `wh-device`, which is the hardware layer, and that critique
+would be hollow without it.
+
+No unit in this phase requires the keyboard, or a build of `keyboard-cli`. Every
+exercise runs against the recorded captures.
+
+- **U22 How a keyboard talks: USB, HID and reports.** Report descriptors, usage
+  pages, and why a vendor puts its configuration channel on a private usage page
+  rather than the standard keyboard one. Worked example: `wh_device::hid`,
+  specifically `IDS` as the (vendor id, product id) pairs, `USAGE_PAGE` of
+  `0xFFA0` and `USAGE` of `0x01`. That page number is in the vendor-defined
+  range, which is exactly why the configurator can talk to the board without the
+  operating system treating the traffic as keystrokes.
+- **U23 The two things called a shim.** They are unrelated and the shared name
+  causes real confusion.
+  1. A **platform** shim: `bin/wh`, three lines of bash that exec a Windows
+     `.exe` because the keyboard is on the Windows host and WSL cannot see USB.
+     Read alongside `.cargo/config.toml` and its `x86_64-pc-windows-gnu` linker.
+  2. An **interception** shim: `capture/hid-shim.js`, which replaces
+     `HIDDevice.prototype.sendReport` with a wrapper that logs the bytes and then
+     calls the original. This is how the protocol was obtained at all. Read its
+     header comment on why `ArrayBuffer.isView` is the correct discriminator and
+     why a view's `byteOffset` must be read explicitly. Both are real bugs that
+     silently log the wrong bytes.
+- **U24 Capture and diff methodology.** The transferable skill, and it applies
+  to a mouse, a headset or anything else with a vendor configurator. Five steps:
+  find the vendor's own software, get between it and the device, drive one single
+  variable per capture, diff the captures to locate meaning, then prove the codec
+  against the recording. Worked example: `capture/README.md`, which is emphatic
+  about the one-variable rule and explains why.
+  Exercise: diff `rt-on-w-0.5.jsonl` against `rt-off-w.jsonl` in `~/wh-captures`
+  and locate, unaided, the byte that carries the travel distance. No Rust
+  required, and it is the single best demonstration of why step three matters.
+- **U25 Golden testing against real traffic.** Worked example:
+  `crates/wh-proto/tests/golden.rs`, which replays captures through the parser
+  and checks it agrees with what the device actually said. Three findings from
+  the captures are given as worked analysis, because each teaches something:
+  1. All 1224 frames recompute correctly against `frame::checksum`. The codec
+     is right, and this is what "verified" should mean.
+  2. A reply's command byte is always the request's with the high bit set, over
+     612 exchanges with no exceptions. This convention is not written down
+     anywhere in the repository. Finding it is what capture analysis is for.
+  3. The padding trap. One sampled frame pads with `0xFF` while `frame.rs` pads
+     with `0x00`, which reads as a mismatch. Across all 612 outgoing frames, 603
+     pad with `0x00` and only 9 with `0xFF`, so there is no bug. **n=1 is not a
+     pattern** is the most important habit in this work, and this is a real
+     instance of it nearly producing a wrong conclusion.
+
+### Phase 8: Graduation
+
+- **U26 Build a complete CLI.** In the sandbox, unaided: clap subcommands, a
   config file loaded and saved, typed errors, unit and integration tests. It
   mirrors the shape of `wh-cli` without copying it.
-- **U23 Critique the reference.** Read `wh-device` and `wh-cli` properly and
+- **U27 Critique the reference.** Read `wh-device` and `wh-cli` properly and
   write a critique: what is well designed, what you would do differently, what
   you still do not understand. This document is the actual proof of the goal.
   Being able to write it is the thing that cannot currently be done.
@@ -454,7 +513,11 @@ not that you finished.
 3. **Rust Book pointers will age.** Accepted. Fix them when they break rather
    than pinning to a version that goes stale in a different way.
 4. **The agent deny may not be fully expressible.** See section 6.4.
-5. **Motivation risk.** Twenty-four units with no schedule can stall. The
+5. **Phase 7 depends on the captures surviving.** They live at `~/wh-captures`,
+   outside any repository, and the README notes they are hard to replace because
+   retaking them means another session at the keyboard with the vendor
+   configurator open. If that directory is lost, Phase 7 loses its exercises.
+6. **Motivation risk.** Twenty-eight units with no schedule can stall. The
    mitigation is that units are small, self-contained and individually
    finishable. There is no dependency chain long enough that stalling loses
    everything.
@@ -465,4 +528,6 @@ not that you finished.
 2. Teaching general programming. Go fluency is assumed.
 3. Exhaustive coverage of the language. Macros beyond reading them, unsafe, FFI
    and async are deliberately excluded. They can be a later guide.
-4. Any schedule, deadline or pace target.
+4. Writing new captures, or any activity requiring the physical keyboard. Phase
+   7 works entirely from the existing recordings.
+5. Any schedule, deadline or pace target.
