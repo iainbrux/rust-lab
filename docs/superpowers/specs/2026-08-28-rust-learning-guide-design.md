@@ -2,7 +2,7 @@
 
 Date: 2026-08-28
 Status: draft, awaiting review
-Revision: 2, rewritten once Go was known to be the background language
+Revision: 3, added the write and persistence units to Phase 7
 
 ## 1. Goal
 
@@ -97,6 +97,17 @@ because they block reading the reference code at all:
 5. **The schedule is irregular.** There is no weekly cadence. Every unit must be
    resumable cold after an arbitrary gap, so all state lives on disk, never in a
    chat session or in Iain's head.
+6. **The keyboard is never connected to, and nothing is ever written to it.**
+   Every unit, including the write and persistence units U26 and U27, runs
+   against a simulated device: the recorded captures in `~/wh-captures`, replayed
+   through the same `Transport` trait the real hardware sits behind. No exercise
+   opens a HID device, sends a report or asks Iain to plug anything in. This is a
+   safety rule, not a convenience one. A bad write reaches real non-volatile
+   memory on a real board, the failure mode is a keyboard that no longer behaves,
+   and the captures took a session with the vendor configurator open to obtain
+   and would be painful to retake. Simulation costs nothing here, because
+   `wh_device::replay::ReplayTransport` already exists and is how `keyboard-cli`
+   tests its own write path with no keyboard attached.
 
 ## 4. Approach
 
@@ -260,9 +271,10 @@ what makes cold restarts work.
 
 ## 9. Curriculum
 
-Twenty-eight units, U00 to U27, across nine phases. All pointers below were
+Thirty units, U00 to U29, across nine phases. All pointers below were
 verified against `keyboard-cli` on 2026-08-28, and the Phase 7 protocol claims
-were verified against the captures in `~/wh-captures` on the same date.
+were verified against the captures in `~/wh-captures` on the same date. The two
+write and persistence units, U26 and U27, were verified on 2026-08-29.
 
 The shape follows directly from section 2. Phases 1 and 2 are the largest
 because ownership and the `&T` versus `&mut T` split are the only genuinely new
@@ -409,11 +421,14 @@ examples must be written into the briefs themselves.
 The most motivating material available, because it is the reason the repository
 exists. It is also a distinct skill from learning Rust: this phase teaches
 protocol reverse engineering, using Rust as the tool. It sits before graduation
-because U27 critiques `wh-device`, which is the hardware layer, and that critique
+because U29 critiques `wh-device`, which is the hardware layer, and that critique
 would be hollow without it.
 
 No unit in this phase requires the keyboard, or a build of `keyboard-cli`. Every
-exercise runs against the recorded captures.
+exercise runs against the recorded captures, and nothing in this phase ever sends
+a byte to real hardware. See hard constraint 6. This matters most in U26 and U27,
+which are about writing: the point is to understand the write path completely
+while never once performing a write on the device.
 
 - **U22 How a keyboard talks: USB, HID and reports.** Report descriptors, usage
   pages, and why a vendor puts its configuration channel on a private usage page
@@ -456,13 +471,71 @@ exercise runs against the recorded captures.
      pad with `0x00` and only 9 with `0xFF`, so there is no bug. **n=1 is not a
      pattern** is the most important habit in this work, and this is a real
      instance of it nearly producing a wrong conclusion.
+- **U26 The write path: from a flag to bytes on the wire.** Reading is safe and
+  writing is not, so this unit follows one settings change all the way down.
+  Trace `wh set rt --keys w --set 0.5` from `wh_cli::run` into
+  `wh_device::ops::rt_records`, into `wh_proto::cmds::write_key_records`, into
+  `Session::roundtrip_many`, and out through `Transport::send`. Three things to
+  take from it, all of them Rust design decisions rather than protocol facts:
+  1. **Read before write.** `rt_records` reads each key's current MODE so that
+     it can preserve the `advanced` nibble, the `high` byte and the
+     `RtContinuous` variant. Writing a whole value when you only own part of it
+     is silent data loss, and it happens on every single tweak until someone
+     notices. The doc comment on that function argues the case at length and is
+     a strong critique target.
+  2. **Building is separate from sending.** `rt_records` returns
+     `Vec<KeyRecord>` and sends nothing at all. That split is the only reason a
+     dry run is possible. It is the same instinct as returning a value instead
+     of performing an effect, and it is what makes the write path testable
+     without a keyboard.
+  3. **Batching and partial failure.** `write_records` uses
+     `Session::roundtrip_many` rather than a hand rolled send loop, so a failure
+     at frame seven of twelve reports
+     `DeviceError::Batch { index, total, applied }` instead of a bare timeout.
+     The user learns how far the write got.
+  Exercise: from the protocol requirements alone, build the record list for a
+  settings change and encode it into frames. Pure functions, unit tests, no
+  device and nothing sent. If a later exercise wants to see a whole write
+  sequence run end to end, it runs against a replayed capture, the way
+  `wh_device::replay::ReplayTransport` does it, and never against the board.
+- **U27 Does it survive a power cycle?** The persistence question, and the
+  honest answer to it.
+  1. **Volatile versus non-volatile.** A setting can be live on the board and
+     still vanish when the cable is pulled. Applied and saved are two different
+     states, and only one of them survives.
+  2. **The order that is never sent.** `wh_proto::cmds::order::SAVE` is `0x02`,
+     named `ORDER_TYPE_SAVING_PARAMETER` after the vendor's own code. `wh-device`
+     never sends it. Across all 1224 captured frames, covering nine scenarios and
+     five complete write sequences, the vendor configurator never sent one
+     either. So the code does not send it, and it also does not claim the board
+     persists on its own. Both halves matter: it refuses to guess, and it writes
+     the unknown down where the next reader will find it.
+  3. **Blast radius.** A batch that dies at frame seven of twelve leaves the
+     device in a state that neither the user nor the code chose. Compare with
+     `wh_config::store`, which meets the same problem one layer up and solves it:
+     write to a temp file, then rename, because a filesystem offers an atomic
+     swap. A keyboard offers no rename. That is the whole reason the host side
+     can prevent a half written state and the device side can only report one.
+     `DeviceError::NotPersisted` was an earlier attempt at that report and is
+     being removed as this is written, so read it with `git log -S NotPersisted`
+     rather than expecting to find it on disk. The decision is the lesson, not
+     the variant.
+  4. **On another device.** A mouse or a headset changes the usage page, the
+     report length and the command bytes. It changes none of the above. You still
+     cannot tell applied from saved without measuring it, and you still cannot
+     make a multi frame write atomic.
+  Exercise: search the captures in `~/wh-captures` for any frame carrying order
+  `0x02` and satisfy yourself that there is none. Then write down, in
+  `docs/critiques/`, what you would have to measure to settle whether the board
+  persists by itself. This pairs directly with the n=1 lesson in U25. There the
+  evidence was a single frame, here it is an absence, which is weaker still.
 
 ### Phase 8: Graduation
 
-- **U26 Build a complete CLI.** In the sandbox, unaided: clap subcommands, a
+- **U28 Build a complete CLI.** In the sandbox, unaided: clap subcommands, a
   config file loaded and saved, typed errors, unit and integration tests. It
   mirrors the shape of `wh-cli` without copying it.
-- **U27 Critique the reference.** Read `wh-device` and `wh-cli` properly and
+- **U29 Critique the reference.** Read `wh-device` and `wh-cli` properly and
   write a critique: what is well designed, what you would do differently, what
   you still do not understand. This document is the actual proof of the goal.
   Being able to write it is the thing that cannot currently be done.
@@ -517,10 +590,17 @@ not that you finished.
    outside any repository, and the README notes they are hard to replace because
    retaking them means another session at the keyboard with the vendor
    configurator open. If that directory is lost, Phase 7 loses its exercises.
-6. **Motivation risk.** Twenty-eight units with no schedule can stall. The
+6. **Motivation risk.** Thirty units with no schedule can stall. The
    mitigation is that units are small, self-contained and individually
    finishable. There is no dependency chain long enough that stalling loses
    everything.
+7. **The write and persistence path is being actively refactored.** While this
+   revision was written, `transport.rs` and `ops.rs` were both dirty on branch
+   `phase-1`, `DeviceError::NotPersisted` had already gone from the enum, and a
+   test in `ops.rs` still matched on it. U26 and U27 cite exactly that area, so
+   they are the units most likely to need a pointer fix.
+   `scripts/check-pointers.sh` is the mitigation, and this is the case it exists
+   for.
 
 ## 13. Out of scope
 
@@ -531,3 +611,7 @@ not that you finished.
 4. Writing new captures, or any activity requiring the physical keyboard. Phase
    7 works entirely from the existing recordings.
 5. Any schedule, deadline or pace target.
+6. Firmware flashing. Replacing the firmware image, bootloaders, DFU and
+   recovery from a bad flash are a different subject from writing settings into
+   a device that is already running its firmware. `keyboard-cli` never goes near
+   it, there are no captures of it, and neither U26 nor U27 touches it.
