@@ -24,9 +24,13 @@ things that bite people coming from a garbage-collected language:
 
 These are not negotiable and every later decision follows from them.
 
-1. **`~/projects/keyboard-cli` is read-only.** It is actively developed and
-   maintained with agents. Nothing in this project ever writes to it. It is
-   reference material and nothing else.
+1. **`~/projects/keyboard-cli` is read-only, and that includes builds.**
+   It is actively developed and maintained with agents, and a second session may
+   be working in it at any moment. Nothing in this project ever writes to it.
+   Read with `cat`, `grep`, `git log` and `git show`. Never run `cargo` in that
+   directory: it writes to `target/` and takes the Cargo build lock, which
+   interferes with whoever is building in there. If a unit needs to see the code
+   compile, copy the snippet into the sandbox and build it there.
 2. **All practice happens in a separate sandbox repo**, `~/projects/rust-lab`.
    No shared state with `keyboard-cli` beyond reading it.
 3. **Claude may not write Rust in the sandbox.** Claude explains, hints, asks
@@ -272,6 +276,12 @@ move under this guide. Three mitigations, no pinning:
    unit brief, greps `keyboard-cli` for each cited symbol, and reports any that
    have vanished. Drift surfaces as a to-fix list instead of as confusion.
 3. Run that script on returning after a gap. It is part of the re-entry ritual.
+
+Expect the repo to be mid-edit. During the writing of this spec it moved from
+`main` onto a feature branch, gained two commits and had three dirty files, all
+inside forty minutes. Units must therefore never assume a clean tree or a
+particular branch. Read whatever is on disk, and if a cited symbol has moved,
+`git log -S <symbol>` finds where it went.
 
 Drift is also an asset, not only a cost. While the guide runs, `keyboard-cli`
 keeps receiving agent-written Rust. Once Iain reaches Phase 4, a recent diff from
