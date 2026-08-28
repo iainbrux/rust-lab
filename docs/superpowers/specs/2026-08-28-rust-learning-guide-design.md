@@ -2,6 +2,7 @@
 
 Date: 2026-08-28
 Status: draft, awaiting review
+Revision: 2, rewritten once Go was known to be the background language
 
 ## 1. Goal
 
@@ -11,18 +12,71 @@ clippy without guessing. As a direct consequence he can also read a diff from
 `rust-implementer` and judge whether the design, the error handling and the
 tests are actually good.
 
-He is already fluent in another language. This guide therefore skips syntax,
-control flow, functions and testing-as-a-concept. It goes straight at the four
-things that bite people coming from a garbage-collected language:
+## 2. The starting point: Go
 
-1. Ownership and moves
-2. Borrowing and lifetimes
-3. Traits and generics instead of inheritance
-4. `Result` and `Option` instead of exceptions and nulls
+Iain has a working knowledge of Go. This is the single most important input to
+the design, because Go is close to the best possible background for learning
+Rust. It changes what the guide teaches, what it skips, and where it slows down.
 
-## 2. Hard constraints
+### 2.1 What transfers for free
 
-These are not negotiable and every later decision follows from them.
+These need naming once and then never teaching:
+
+1. **Pointers.** Go has `&x` and `*p`. Rust uses the same syntax for the same
+   operations.
+2. **Errors as values.** Go returns `(T, error)` and checks `if err != nil`.
+   Rust's `Result<T, E>` is the same model with the compiler enforcing the check.
+3. **Structs with methods.** Go method receivers map onto Rust `impl` blocks.
+4. **Interfaces.** Rust traits are the same concept.
+5. **Slices.** Go's `[]byte` and Rust's `&[u8]` are both a pointer and a length.
+
+### 2.2 What is genuinely new
+
+The whole difficulty of this guide lives in this short list:
+
+1. **Ownership, moves and lifetimes.** Go's garbage collector makes all of this
+   invisible. This is the one large new idea and it gets the most units.
+2. **`&T` versus `&mut T`.** Go has one pointer type. Rust splits it into shared
+   and exclusive, and that split is most of the borrow checker.
+3. **Macros and the `!` suffix.** Go has nothing comparable.
+4. **Pattern matching.** `match`, `if let`, and the fact that `&` means the
+   opposite thing inside a pattern to what it means in an expression.
+5. **Shared ownership without a GC.** `Rc`, `Arc`, `RefCell`. Go hides this
+   entirely behind the collector and channels, so there is no intuition to
+   build on. See section 8.
+
+### 2.3 Where Go actively misleads
+
+Traps to call out explicitly, because a confident wrong intuition costs more
+than no intuition:
+
+1. **`&x` looks identical and behaves differently.** In Go the collector keeps
+   `x` alive for as long as any pointer to it exists. In Rust the compiler
+   instead proves the reference does not outlive `x`, and rejects the program if
+   it cannot. Same syntax, different contract.
+2. **Interfaces are satisfied implicitly in Go, explicitly in Rust.** Rust needs
+   `impl Trait for Type` written out. Nothing is inferred.
+3. **Go interface values are always dynamically dispatched.** Rust defaults to
+   generics, which are monomorphised at compile time. `dyn Trait` is the
+   Go-shaped option and is the exception, not the default.
+4. **Go's zero values versus Rust's `Option`.** There is no nil to fall back on.
+   Absence is a type, not a value.
+5. **`defer` versus `Drop`.** Rust cleans up when a value goes out of scope,
+   automatically and by type, not by a statement you remember to write.
+
+### 2.4 The three questions asked on day one
+
+These came up unprompted and are treated as first-class content, not footnotes,
+because they block reading the reference code at all:
+
+1. What `&` and `*` do, and why `&` in a pattern means the opposite of `&` in an
+   expression. Covered in U06.
+2. What `!` does. It is three unrelated things: macro invocation, boolean NOT,
+   and the never type. Covered in U01.
+3. What `?` does. Early return with automatic error conversion, which is the
+   direct replacement for `if err != nil`. Covered in U10.
+
+## 3. Hard constraints
 
 1. **`~/projects/keyboard-cli` is read-only, and that includes builds.**
    It is actively developed and maintained with agents, and a second session may
@@ -39,27 +93,36 @@ These are not negotiable and every later decision follows from them.
    resumable cold after an arbitrary gap, so all state lives on disk, never in a
    chat session or in Iain's head.
 
-## 3. Approach
+## 4. Approach
 
-The guide is a concept spine with `keyboard-cli` as the worked example, and a
-mirror-and-diff loop as the practice mechanism.
+A concept spine with `keyboard-cli` as the worked example, a Go translation
+layer running through every unit, and a mirror-and-diff loop as the practice
+mechanism.
 
-### 3.1 Concept spine, not a codebase tour
+### 4.1 Concept spine, not a codebase tour
 
 Units are ordered by concept difficulty, not by the layout of `keyboard-cli`.
 Reading the repo front to back would teach lifetimes before ownership was solid,
 and would mean absorbing style from code Iain cannot yet grade.
 
-### 3.2 The Rust Book supplies the explanations
+### 4.2 The Rust Book supplies the explanations
 
 Each unit points at the relevant Rust Book chapter rather than restating it. The
-value added here is the ordering, the skipping, the pointers into real code, and
-the exercises. Not tutorial prose that already exists and is better.
+value added here is the ordering, the skipping, the Go translation, the pointers
+into real code, and the exercises. Not tutorial prose that already exists and is
+better.
 
-### 3.3 Mirror and diff
+### 4.3 Every unit is framed against Go
 
-This is the core loop and it solves the hardest problem in solo learning, which
-is having no grader.
+Each unit opens with what transfers from Go and what misleads. This is not
+decoration. Learning is faster when a new idea is attached to an existing one,
+and it is faster still when the places the analogy breaks are named up front
+rather than discovered through a compiler error at 10pm.
+
+### 4.4 Mirror and diff
+
+The core loop, and the answer to the hardest problem in solo learning, which is
+having no grader.
 
 1. Read the requirement, stated in plain English. Do not read the code.
 2. Implement it in the sandbox, unaided.
@@ -71,7 +134,7 @@ Step 4 is the exact review judgement Iain currently lacks. He earns it by having
 tried the problem first. Nobody can meaningfully critique a solution to a problem
 they have never attempted.
 
-## 4. Sandbox layout
+## 5. Sandbox layout
 
 ```
 ~/projects/rust-lab/
@@ -79,16 +142,17 @@ they have never attempted.
   CLAUDE.md               the agent contract in prose
   GUIDE.md                index of all units, the map
   PROGRESS.md             current state, updated as units complete
+  GO-TO-RUST.md           the translation table, see section 7
   .claude/settings.json   the hard denies
   docs/
     superpowers/specs/    this document
     critiques/            written comparisons, one per mirror exercise
   briefs/
-    u01-ownership-moves.md  the unit brief, six sections. Claude writes these.
+    u01-reading-rust.md   the unit brief, seven sections. Claude writes these.
   units/
-    u01-ownership-moves/    a crate Iain creates with cargo new. Claude denied.
+    u01-reading-rust/     a crate Iain creates with cargo new. Claude denied.
   scripts/
-    check-pointers.sh       staleness check against keyboard-cli
+    check-pointers.sh     staleness check against keyboard-cli
 ```
 
 Briefs and crates are deliberately kept in separate trees. If a brief lived
@@ -102,11 +166,11 @@ A Cargo workspace with one crate per unit means `cargo test` at the root
 instantly answers "does everything I did before still pass" after a three week
 gap. That is the cheapest possible re-entry signal.
 
-## 5. Agent policy
+## 6. Agent policy
 
 Chosen option: deny writes, allow review.
 
-### 5.1 Denies
+### 6.1 Denies
 
 `.claude/settings.json` in the sandbox denies:
 
@@ -122,151 +186,229 @@ second path to the same files, permission rules match on the path string, and a
 deny on the real path would not reliably match a write through the link. That
 would quietly reopen the write hole on the one repo that must never be touched.
 
-### 5.2 What is still allowed
+### 6.2 What is still allowed
 
 1. Reading anything, in both repos.
 2. Explaining concepts, answering questions, working through compiler errors
-   with Iain without typing the fix.
+   with Iain without typing the fix. Explaining syntax with a two-line example is
+   explanation, not implementation, and is allowed.
 3. Reviewing Rust that Iain has already written, including dispatching a
    reviewer agent at finished work.
 4. Writing everything outside `units/`: briefs, `GUIDE.md`, `PROGRESS.md`,
-   scripts and the workspace `Cargo.toml`.
+   `GO-TO-RUST.md`, scripts and the workspace `Cargo.toml`.
 
-### 5.3 One consequence worth stating
+### 6.3 One consequence worth stating
 
 Because `units/**` is denied outright, Claude cannot even scaffold a unit crate.
 Every brief therefore opens by telling Iain to run `cargo new --lib` himself.
 This is deliberate. The first act of every unit is typing something.
 
-### 5.4 Open item
+### 6.4 Open item
 
 The exact `settings.json` syntax for denying a subagent by name needs verifying
 against the installed Claude Code version before it is relied on. Do not assume
 it. If the deny cannot be expressed, the prose contract in `CLAUDE.md` carries
 that part instead and the file denies remain the real enforcement.
 
-## 6. Unit format
+## 7. GO-TO-RUST.md
 
-Every unit is one file in `briefs/` with the same six sections. The format is what
-makes cold restarts work.
+A standing reference at the repo root, written once and linked from every unit.
+Not a unit itself, because it is looked things up in rather than worked through.
+
+Contents, one row each, Go on the left and Rust on the right with a note on
+where the analogy breaks:
+
+1. `&x` and `*p`, and the pattern versus expression trap
+2. `*T` versus `&T` and `&mut T`
+3. `[]byte` versus `&[u8]` and `Vec<u8>`
+4. `(T, error)` versus `Result<T, E>`
+5. `if err != nil` versus `?`
+6. `nil` and zero values versus `Option<T>`
+7. `interface` versus `trait`, implicit versus explicit satisfaction
+8. `interface{}` dispatch versus generics and `dyn Trait`
+9. `defer` versus `Drop`
+10. `struct` methods versus `impl` blocks
+11. `package` versus `mod` and crate
+12. goroutines and channels versus threads, `Send` and `Sync`
+13. `panic` and `recover` versus `panic!` and `Result`
+14. `go test` versus `#[test]` and `cargo test`
+15. Macros, which have no Go equivalent at all
+
+## 8. Unit format
+
+Every unit is one file in `briefs/` with the same seven sections. The format is
+what makes cold restarts work.
 
 1. **Prerequisites.** Which units must be done first, named explicitly. Never
    "the previous unit".
-2. **Concept.** A pointer to the Rust Book chapter, plus two or three sentences
-   on what to watch for given Iain already programs.
-3. **Worked example.** A crate and symbol in `keyboard-cli` to go and read, with
+2. **Coming from Go.** What transfers, what misleads, in three or four lines.
+   Links into `GO-TO-RUST.md`.
+3. **Concept.** A pointer to the Rust Book chapter, plus two or three sentences
+   on what to watch for.
+4. **Worked example.** A crate and symbol in `keyboard-cli` to go and read, with
    a note on what makes it a good example.
-4. **Exercise.** The mirror problem, stated as requirements only. No code shown.
-5. **Compare and critique.** Which file to diff against and what to look for.
+5. **Exercise.** The mirror problem, stated as requirements only. No code shown.
+6. **Compare and critique.** Which file to diff against and what to look for.
    Output goes in `docs/critiques/`.
-6. **Self-check.** Two or three "you should be able to explain X without
+7. **Self-check.** Two or three "you should be able to explain X without
    looking" questions.
 
-## 7. Curriculum
+## 9. Curriculum
 
-Twenty-one units. This is more than the twelve to eighteen estimated during
-brainstorming, and the units are deliberately smaller as a result. Small units
-suit an irregular schedule better than large ones: a unit you can finish in one
-sitting gets finished.
+Twenty-four units, U00 to U23, across seven phases. All pointers below were
+verified against `keyboard-cli` on 2026-08-28.
 
-All pointers below were verified against `keyboard-cli` on 2026-08-28.
+The shape follows directly from section 2. Phases 1 and 2 are the largest
+because ownership and the `&T` versus `&mut T` split are the only genuinely new
+large ideas. Phases 3, 4 and 5 are shorter than they would be for a non-Go
+programmer, because errors as values, interfaces and packages all transfer.
+Phase 6 is longer than originally planned, because Go's collector means there is
+no shared-ownership intuition to build on and the reference repo has no example.
 
-### Phase 0: Setup
+### Phase 0: Setup and reading
 
 - **U00 Sandbox and toolchain.** Cargo, workspaces, `cargo test`, `cargo clippy`.
   Read the shape of the `keyboard-cli` workspace without reading any code.
+- **U01 The syntax Go does not have.** A decoder ring, so the reference code is
+  readable from day one. Covers `!` in all three of its meanings (macro
+  invocation, boolean NOT, the never type), `?` at a glance, `#[...]`
+  attributes, `impl` blocks, and `match` and `if let`. Worked examples:
+  `unreachable!` in `wh_proto::keys`, `assert_eq!` throughout the tests, and the
+  `#[derive(...)]` and `#[error(...)]` attributes on `wh_proto::value::ValueError`.
+  No mirror exercise. The output is being able to read, not to write.
 
 ### Phase 1: Ownership and moves
 
-- **U01 Ownership, moves, Copy.** Worked example: `wh_proto::value::Um`, a
+The one large idea Go does not have. Go's collector makes ownership invisible.
+
+- **U02 Ownership, moves and Copy.** Worked example: `wh_proto::value::Um`, a
   `Copy` newtype over `u16` whose `to_mm(self)` takes self by value.
-- **U02 Owned versus borrowed returns.** Worked example: the contrast pair in
+- **U03 Owned versus borrowed returns.** Worked example: the contrast pair in
   `wh_proto::keys`, where `builtin_group` returns an owned `Option<Vec<u8>>` and
   `name_for_usage` returns a borrowed `Option<&'static str>`. Same file, same
-  shape, different ownership decision, with a real reason for each.
-- **U03 Box and the heap.** Worked example: `DeviceError::Batch` and
+  shape, different ownership decision, with a real reason for each. In Go both
+  would be a slice and a string and the distinction would not exist.
+- **U04 Box and the heap.** Worked example: `DeviceError::Batch` and
   `DeviceError::NotPersisted` in `wh_device::transport`, which box their `source`
   because a recursive enum has no fixed size otherwise.
 
-### Phase 2: Borrowing and lifetimes
+### Phase 2: References, borrowing and lifetimes
 
-- **U04 References and the borrow rules.** Worked example:
-  `Session::roundtrip(&mut self, req: &[u8; 64])` in `wh_device::session`.
-- **U05 Borrowing from an input buffer.** The flagship mirror exercise. Worked
-  example: `wh_proto::frame`, specifically `Reply<'a> { payload: &'a [u8] }` and
+Go gives a head start on the syntax and none at all on the rules.
+
+- **U05 `&T` versus `&mut T`.** The split Go does not have. Many shared readers,
+  or one exclusive writer, never both. Worked example:
+  `Session::roundtrip(&mut self, req: &[u8; 64])` in `wh_device::session`, where
+  both kinds appear in one signature and each is the right choice.
+- **U06 `&` and `*` in expressions versus patterns.** Directly answers the day
+  one question. In an expression `&` adds a reference and `*` removes one. In a
+  pattern the meanings invert: `&` destructures a reference away. Worked example:
+  `if let Some(&last) = payload.last()` in `wh_proto::frame::checksum`, where
+  `payload.last()` yields `Option<&u8>` and the pattern binds `last` as a plain
+  `u8`. This trips up almost everyone and it is in the very first function of the
+  flagship exercise, so it is taught immediately before it.
+- **U07 Borrowing from an input buffer, and lifetimes.** The flagship mirror
+  exercise. Worked example: `wh_proto::frame`, specifically
+  `Reply<'a> { payload: &'a [u8] }` and
   `parse(report: &[u8]) -> Result<Reply<'_>, FrameError>`.
   Exercise: implement checksum, frame and parse from the protocol requirements
   alone. It is a pure function over bytes with no I/O, it is fully testable, and
-  the lifetime exists for a real reason rather than as an exercise.
-- **U06 Static strings and borrowed structs.** Worked examples:
+  the lifetime exists for a real reason rather than as an exercise. In Go this
+  would be a `[]byte` sub-slice and the collector would handle the rest, so the
+  lifetime annotation is exactly the delta being taught.
+- **U08 Static strings and borrowed structs.** Worked examples:
   `wh_proto::keys::TABLE` as a `&[(&str, u8)]` const table, and the local
   `struct Cfg<'a> { groups: &'a HashMap<String, Vec<u8>> }` inside
   `wh_config::store`, which borrows rather than clones in order to serialise.
 
 ### Phase 3: Errors
 
-- **U07 Option, Result and the question mark operator.** Worked examples:
+Go transfers well here. The model is already familiar, so this phase teaches the
+ergonomics rather than the concept.
+
+- **U09 Option and Result.** Against Go's `(T, error)` and zero values. The new
+  idea is that absence is a type, not a nil. Worked examples:
   `keys::usage_for_name` and `value::Um::from_mm`.
-- **U08 Error enums with thiserror.** Worked example: `frame::FrameError`, six
+- **U10 The `?` operator.** Directly answers the day one question. `?` is
+  `if err != nil { return err }` plus an automatic type conversion, in one
+  character. Teach that the conversion is a real `From` call, not magic, because
+  that is what makes U12 comprehensible.
+- **U11 Error enums with thiserror.** Worked example: `frame::FrameError`, six
   variants including the struct variant `BadChecksum { got, want }`, each with a
-  message written for a human.
-- **U09 Layering errors across crates.** Worked example:
-  `DeviceError::Frame(#[from] wh_proto::frame::FrameError)` for automatic
-  conversion, and the `Batch` and `NotPersisted` variants that carry how many
-  frames already reached the device. Those two are unusually good error design
-  and make a strong critique target: the error tells the user what state their
-  hardware is actually in.
+  message written for a human. Go would use `fmt.Errorf` and lose the structure.
+- **U12 Layering errors across crates.** Worked example:
+  `DeviceError::Frame(#[from] wh_proto::frame::FrameError)`, which is what makes
+  `?` convert a `FrameError` into a `DeviceError` with no code. Then the `Batch`
+  and `NotPersisted` variants, which carry how many frames already reached the
+  device. Those two are unusually good error design and make a strong critique
+  target: the error tells the user what state their hardware is actually in.
 
 ### Phase 4: Traits and generics
 
-- **U10 Defining and implementing traits, and the derive traits.** Worked
-  examples: `pub trait Transport` in `wh_device::transport`, and the derive list
-  on `Um`, which is `Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord`.
-- **U11 Generics versus dyn.** Worked examples: `Session<T: Transport>` and the
-  roughly ten `<T: Transport>` functions in `wh_device::ops`, against
-  `impl Transport for Box<dyn Transport>`. That impl carries a doc comment
-  explaining exactly why both exist in one codebase, which is rare and worth
-  reading closely.
-- **U12 Traits as a testing seam.** Worked examples: `ReplayTransport` in
+Go interfaces transfer almost directly, so this is shorter than it would
+otherwise be. The deltas are explicitness and dispatch.
+
+- **U13 Traits versus Go interfaces.** The concept is familiar. The delta is that
+  `impl Trait for Type` must be written out, nothing is inferred. Also covers the
+  derive traits, which Go has no equivalent of. Worked examples:
+  `pub trait Transport` in `wh_device::transport`, and the derive list on `Um`,
+  which is `Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord`.
+- **U14 Generics versus dyn.** In Go every interface value is dynamically
+  dispatched. In Rust the default is generics, monomorphised at compile time,
+  and `dyn Trait` is the opt-in Go-shaped alternative. Worked examples:
+  `Session<T: Transport>` and the roughly ten `<T: Transport>` functions in
+  `wh_device::ops`, against `impl Transport for Box<dyn Transport>`. That impl
+  carries a doc comment explaining exactly why both exist in one codebase, which
+  is rare and worth reading closely.
+- **U15 Traits as a testing seam.** Worked examples: `ReplayTransport` in
   `wh_device::replay` and `FlakyTransport` in the `wh_device::session` tests.
-  This is the unit that answers "why would I make a trait at all", because the
-  answer here is visible: test the whole protocol stack with no keyboard plugged
-  in.
+  This is the same pattern as accepting an interface in Go to fake it in tests,
+  so the idea lands immediately. The point of the unit is seeing it done well:
+  the whole protocol stack is tested with no keyboard plugged in.
 
 ### Phase 5: Modules, crates and tests
 
-- **U13 Modules and visibility.** Worked example: the nested `pub mod cmd`,
-  `pub mod layout` and `pub mod order` inside `wh_proto::cmds`.
-- **U14 Workspaces and crate boundaries.** Worked example: the four crate split,
+- **U16 Modules and visibility.** Against Go packages and capitalised exports.
+  Worked example: the nested `pub mod cmd`, `pub mod layout` and `pub mod order`
+  inside `wh_proto::cmds`.
+- **U17 Workspaces and crate boundaries.** Worked example: the four crate split,
   and specifically why `wh-proto` contains no I/O at all. That single decision is
   what makes `ReplayTransport` possible.
-- **U15 Unit tests, integration tests, and what a good test is.** Worked
-  examples: `#[cfg(test)] mod tests` inside `frame.rs` against the integration
+- **U18 Tests, and what a good test is.** Worked examples: `#[cfg(test)] mod
+  tests` inside `frame.rs`, which is a Go programmer's first surprise since tests
+  live in the same file rather than a `_test.go` sibling, against the integration
   test at `crates/wh-cli/tests/dump.rs`. Read
   `frame::tests::checksum_pins_last_payload_byte_term` closely. It exists
   specifically so that deleting a term from the checksum would fail the suite.
   That is the difference between a test and a test that catches something.
 
-### Phase 6: Concepts absent from the reference
+### Phase 6: No Go intuition and no worked example
 
-These have no worked example in `keyboard-cli`, which itself is worth noticing.
-Book and scratch crate only.
+Expanded from the original plan. These concepts are hidden by Go's collector and
+runtime, and `keyboard-cli` uses none of them, so this phase has neither an
+analogy nor an example to lean on. It gets more support, not less: worked
+examples must be written into the briefs themselves.
 
-- **U16 Shared ownership: Rc and Arc.**
-- **U17 Interior mutability: Cell and RefCell.**
-- **U18 Async, taster only.** Optional. Skip unless a real need appears.
+- **U19 Shared ownership: Rc and Arc.** Why a garbage collector's job becomes a
+  type when there is no collector.
+- **U20 Interior mutability: Cell and RefCell.** Mutation through a shared
+  reference, and why the borrow rules move from compile time to run time.
+- **U21 Concurrency: threads, Send and Sync.** Against goroutines and channels.
+  Included because Go fluency guarantees this question gets asked, and because
+  `Send` and `Sync` are the payoff for everything in Phases 1 and 2. Optional in
+  the sense that it can be deferred, not skipped.
 
 ### Phase 7: Graduation
 
-- **U19 Build a complete CLI.** In the sandbox, unaided: clap subcommands, a
+- **U22 Build a complete CLI.** In the sandbox, unaided: clap subcommands, a
   config file loaded and saved, typed errors, unit and integration tests. It
   mirrors the shape of `wh-cli` without copying it.
-- **U20 Critique the reference.** Read `wh-device` and `wh-cli` properly and
+- **U23 Critique the reference.** Read `wh-device` and `wh-cli` properly and
   write a critique: what is well designed, what you would do differently, what
   you still do not understand. This document is the actual proof of the goal.
   Being able to write it is the thing that cannot currently be done.
 
-## 8. Handling drift
+## 10. Handling drift
 
 `keyboard-cli` is actively developed and has not finished v0.1. Its code will
 move under this guide. Three mitigations, no pinning:
@@ -287,7 +429,7 @@ Drift is also an asset, not only a cost. While the guide runs, `keyboard-cli`
 keeps receiving agent-written Rust. Once Iain reaches Phase 4, a recent diff from
 that repo becomes a live review exercise with no authoring effort.
 
-## 9. Resumability
+## 11. Resumability
 
 The re-entry ritual, documented at the top of `GUIDE.md`:
 
@@ -301,23 +443,26 @@ on where the sticking point was. The note field matters more than the status:
 returning cold after three weeks, the useful information is what confused you,
 not that you finished.
 
-## 10. Known gaps and risks
+## 12. Known gaps and risks
 
-1. **No shared ownership or interior mutability in the reference.** `Rc`, `Arc`
-   and `RefCell` appear nowhere in `keyboard-cli`. Phase 6 has no worked example
-   and is weaker as a result.
-2. **No async in the reference.** Same problem, which is why U18 is optional.
+1. **Phase 6 has neither an analogy nor an example.** `Rc`, `Arc` and `RefCell`
+   are hidden by Go's collector and appear nowhere in `keyboard-cli`. Mitigated
+   by writing worked examples directly into those three briefs, which is extra
+   authoring work the other phases do not need.
+2. **No async anywhere.** Not in Go's model in the same shape, not in the
+   reference repo. Deliberately out of scope, see section 13.
 3. **Rust Book pointers will age.** Accepted. Fix them when they break rather
    than pinning to a version that goes stale in a different way.
-4. **The agent deny may not be fully expressible.** See section 5.4.
-5. **Motivation risk.** Twenty units with no schedule can stall. The mitigation
-   is that units are small, self-contained and individually finishable. There is
-   no dependency chain long enough that stalling loses everything.
+4. **The agent deny may not be fully expressible.** See section 6.4.
+5. **Motivation risk.** Twenty-four units with no schedule can stall. The
+   mitigation is that units are small, self-contained and individually
+   finishable. There is no dependency chain long enough that stalling loses
+   everything.
 
-## 11. Out of scope
+## 13. Out of scope
 
 1. Any change to `keyboard-cli`, of any kind, for any reason.
-2. Teaching general programming. Fluency in another language is assumed.
-3. Exhaustive coverage of the language. Macros, unsafe, FFI and the wider
-   ecosystem are deliberately excluded. They can be a later guide.
+2. Teaching general programming. Go fluency is assumed.
+3. Exhaustive coverage of the language. Macros beyond reading them, unsafe, FFI
+   and async are deliberately excluded. They can be a later guide.
 4. Any schedule, deadline or pace target.
