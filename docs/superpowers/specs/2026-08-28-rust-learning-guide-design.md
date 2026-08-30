@@ -2,7 +2,7 @@
 
 Date: 2026-08-28
 Status: draft, awaiting review
-Revision: 4, added type design, serde, state diffing and shipping
+Revision: 5, reordered the spine so no unit needs a later unit's concept
 
 ## 1. Goal
 
@@ -70,11 +70,11 @@ These came up unprompted and are treated as first-class content, not footnotes,
 because they block reading the reference code at all:
 
 1. What `&` and `*` do, and why `&` in a pattern means the opposite of `&` in an
-   expression. Covered in U06.
+   expression. Covered in U09.
 2. What `!` does. It is three unrelated things: macro invocation, boolean NOT,
    and the never type. Covered in U01.
 3. What `?` does. Early return with automatic error conversion, which is the
-   direct replacement for `if err != nil`. Covered in U10.
+   direct replacement for `if err != nil`. Covered in U06.
 
 ## 3. Hard constraints
 
@@ -278,15 +278,37 @@ Thirty-four units, U00 to U33, across nine phases. Every pointer below was
 re-verified against `keyboard-cli` on 2026-08-30, after roughly 160 commits had
 landed on it. All of them still resolved except `DeviceError::NotPersisted`,
 which has now gone entirely and which U30 already cites through `git log`. The
-four units added on that date, U13, U17, U27 and U32, were verified at the same
+four units added on that date, U16, U20, U27 and U32, were verified at the same
 time.
 
-The shape follows directly from section 2. Phases 1 and 2 are the largest
-because ownership and the `&T` versus `&mut T` split are the only genuinely new
-large ideas. Phases 3, 4 and 5 are shorter than they would be for a non-Go
-programmer, because errors as values, interfaces and packages all transfer.
-Phase 6 is longer than originally planned, because Go's collector means there is
-no shared-ownership intuition to build on and the reference repo has no example.
+The shape follows from section 2 and from one rule: no unit may need a concept a
+later unit teaches. Ownership comes first, being the one large idea Go does not
+have. Errors come second, ahead of lifetimes, because nearly every signature
+worth reading returns a `Result`. Lifetimes come third, when the rest of a
+signature is finally readable. Modules and tests come fourth, because privacy is
+what Phase 5 is built on. Traits and generics come fifth, and stay short because
+Go interfaces transfer. Phase 6 is the material with neither a Go analogy nor an
+example in the reference repo. Phase 7 is the hardware and Phase 8 is the proof.
+
+Four of those orderings are load-bearing rather than a matter of taste. They were
+wrong in an earlier revision, so they are written down:
+
+1. `Option` and `Result` (U05) precede the flagship lifetime exercise (U10),
+   whose signature is `parse(report: &[u8]) -> Result<Reply<'_>, FrameError>`
+   and which cannot be attempted without them.
+2. `Box` (U03) precedes the boxed error source in U08 and `Box<dyn Trait>` in
+   U18.
+3. Module privacy (U13) precedes newtypes with private fields (U16). A type
+   cannot protect an invariant it cannot hide, and U16's exercise is to attack
+   your own type from outside its module.
+4. Tests (U15) precede traits as a testing seam (U19), which is a unit about
+   test design that happens to use a trait.
+
+One ordering is a deliberate cost rather than a win. Putting errors before the
+flagship means `frame::FrameError` would be read fifteen lines above the function
+U10 asks you to write blind, so U07 uses `SelectError` instead and `FrameError`
+waits until U15. Phase 3 still shows one line of `frame::checksum`, in U09,
+because the pattern trap in it is worth more taught than discovered.
 
 ### Phase 0: Setup and reading
 
@@ -300,67 +322,58 @@ no shared-ownership intuition to build on and the reference repo has no example.
   `#[derive(...)]` and `#[error(...)]` attributes on `wh_proto::value::ValueError`.
   No mirror exercise. The output is being able to read, not to write.
 
-### Phase 1: Ownership and moves
+### Phase 1: Ownership, moves and references
 
-The one large idea Go does not have. Go's collector makes ownership invisible.
+The one large idea Go does not have, and the split that follows from it. Go's
+collector makes ownership invisible, and Go has one pointer type where Rust has
+two.
 
 - **U02 Ownership, moves and Copy.** Worked example: `wh_proto::value::Um`, a
-  `Copy` newtype over `u16` whose `to_mm(self)` takes self by value.
-- **U03 Owned versus borrowed returns.** Worked example: the contrast pair in
-  `wh_proto::keys`, where `builtin_group` returns an owned `Option<Vec<u8>>` and
-  `name_for_usage` returns a borrowed `Option<&'static str>`. Same file, same
-  shape, different ownership decision, with a real reason for each. In Go both
-  would be a slice and a string and the distinction would not exist.
-- **U04 Box and the heap.** Worked example: `DeviceError::Batch` and
-  `DeviceError::NotPersisted` in `wh_device::transport`, which box their `source`
-  because a recursive enum has no fixed size otherwise.
-
-### Phase 2: References, borrowing and lifetimes
-
-Go gives a head start on the syntax and none at all on the rules.
-
-- **U05 `&T` versus `&mut T`.** The split Go does not have. Many shared readers,
+  `Copy` newtype over `u16` whose `to_mm(self)` takes self by value. Note its
+  field is `pub`, so anyone can write `Um(9999)`. U16 comes back to this and
+  shows the same shape with the field closed.
+- **U03 Box and the heap.** A `Box` is an owning pointer. One owner, the value
+  on the heap, freed when the box goes out of scope.
+  Coming from Go: this is `type Node struct { next *Node }`. A type that contains
+  itself has no fixed size, so the inner one has to sit behind a pointer. Rust
+  says the same thing and adds who owns it.
+  Worked example: `DeviceError::Batch` in `wh_device::transport`, whose `source`
+  field is a `Box<DeviceError>` for exactly that reason. Read it for the shape
+  only. Why that error carries a `source` at all, and what `#[from]` does with
+  it, is U08.
+- **U04 `&T` versus `&mut T`.** The split Go does not have. Many shared readers,
   or one exclusive writer, never both. Worked example:
   `Session::roundtrip(&mut self, req: &[u8; 64])` in `wh_device::session`, where
   both kinds appear in one signature and each is the right choice.
-- **U06 `&` and `*` in expressions versus patterns.** Directly answers the day
-  one question. In an expression `&` adds a reference and `*` removes one. In a
-  pattern the meanings invert: `&` destructures a reference away. Worked example:
-  `if let Some(&last) = payload.last()` in `wh_proto::frame::checksum`, where
-  `payload.last()` yields `Option<&u8>` and the pattern binds `last` as a plain
-  `u8`. This trips up almost everyone and it is in the very first function of the
-  flagship exercise, so it is taught immediately before it.
-- **U07 Borrowing from an input buffer, and lifetimes.** The flagship mirror
-  exercise. Worked example: `wh_proto::frame`, specifically
-  `Reply<'a> { payload: &'a [u8] }` and
-  `parse(report: &[u8]) -> Result<Reply<'_>, FrameError>`.
-  Exercise: implement checksum, frame and parse from the protocol requirements
-  alone. It is a pure function over bytes with no I/O, it is fully testable, and
-  the lifetime exists for a real reason rather than as an exercise. In Go this
-  would be a `[]byte` sub-slice and the collector would handle the rest, so the
-  lifetime annotation is exactly the delta being taught.
-- **U08 Static strings and borrowed structs.** Worked examples:
-  `wh_proto::keys::TABLE` as a `&[(&str, u8)]` const table, and the local
-  `struct Cfg<'a> { groups: &'a HashMap<String, Vec<u8>> }` inside
-  `wh_config::store`, which borrows rather than clones in order to serialise.
 
-### Phase 3: Errors
+### Phase 2: Errors
 
-Go transfers well here. The model is already familiar, so this phase teaches the
-ergonomics rather than the concept, and then closes on the one piece of type
-design that depends on having `Result` first.
+Go transfers well here, so this phase teaches the ergonomics rather than the
+concept. It comes before lifetimes because nearly every function worth reading
+in `keyboard-cli` returns a `Result`, including every function in the flagship
+exercise. Learning lifetimes from code whose signatures you cannot yet read
+costs more than it saves.
 
-- **U09 Option and Result.** Against Go's `(T, error)` and zero values. The new
+- **U05 Option and Result.** Against Go's `(T, error)` and zero values. The new
   idea is that absence is a type, not a nil. Worked examples:
   `keys::usage_for_name` and `value::Um::from_mm`.
-- **U10 The `?` operator.** Directly answers the day one question. `?` is
+- **U06 The `?` operator.** Directly answers the day one question. `?` is
   `if err != nil { return err }` plus an automatic type conversion, in one
   character. Teach that the conversion is a real `From` call, not magic, because
-  that is what makes U12 comprehensible.
-- **U11 Error enums with thiserror.** Worked example: `frame::FrameError`, six
-  variants including the struct variant `BadChecksum { got, want }`, each with a
-  message written for a human. Go would use `fmt.Errorf` and lose the structure.
-- **U12 Layering errors across crates.** Worked example:
+  that is what makes U08 comprehensible.
+- **U07 Error enums with thiserror.** Worked example:
+  `wh_proto::select::SelectError`, seven variants, every message written for
+  somebody who has just mistyped a `--keys` flag. `Unknown(String, String)`
+  carries a suggestion alongside the bad input, and `AmbiguousWithGroup` spends
+  four lines naming the two commands that would resolve it. Second example:
+  `wh_proto::value::ValueError`, whose `OutOfRange(f64, f64, f64)` carries the
+  value and both bounds so the message can state all three. Go would reach for
+  `fmt.Errorf` and lose the structure: the text would read the same, but nothing
+  could match on it.
+  Deliberately not used here: `frame::FrameError`. It sits fifteen lines above
+  the function you implement blind in U10, so opening that file now would spoil
+  the flagship. It is read in U15, once the exercise is done.
+- **U08 Layering errors across crates.** Worked example:
   `DeviceError::Frame(#[from] wh_proto::frame::FrameError)`, which is what makes
   `?` convert a `FrameError` into a `DeviceError` with no code. Then the `Batch`
   variant, which carries how many frames already reached the device, and
@@ -368,7 +381,77 @@ design that depends on having `Result` first.
   mismatch rather than saying only that one happened. Those are unusually good
   error design and make a strong critique target: the error tells the user what
   state their hardware is actually in.
-- **U13 Newtypes and the invariant boundary.** A struct with a private field and
+
+### Phase 3: Lifetimes and borrowed data
+
+Go gives a head start on the syntax and none at all on the rules. This is where
+the borrow checker starts rejecting programs. It follows errors so that by now
+the only unfamiliar thing left in a signature is the lifetime itself.
+
+- **U09 `&` and `*` in expressions versus patterns.** Directly answers the day
+  one question. In an expression `&` adds a reference and `*` removes one. In a
+  pattern the meanings invert: `&` destructures a reference away. Worked example:
+  `if let Some(&last) = payload.last()` in `wh_proto::frame::checksum`, where
+  `payload.last()` yields `Option<&u8>` and the pattern binds `last` as a plain
+  `u8`. This trips up almost everyone and it is in the very first function of the
+  flagship exercise, so it is taught immediately before it.
+- **U10 Borrowing from an input buffer, and lifetimes.** The flagship mirror
+  exercise. Worked example, opened at step 3 of the mirror loop and not before:
+  `wh_proto::frame`, specifically `Reply<'a> { payload: &'a [u8] }` and
+  `parse(report: &[u8]) -> Result<Reply<'_>, FrameError>`. The whole phase has
+  been arranged to keep that file shut until you have written your own version,
+  so do not spend the effort and then read it early.
+  Exercise: implement checksum, frame and parse from the protocol requirements
+  alone. It is a pure function over bytes with no I/O, it is fully testable, and
+  the lifetime exists for a real reason rather than as an exercise. In Go this
+  would be a `[]byte` sub-slice and the collector would handle the rest, so the
+  lifetime annotation is exactly the delta being taught.
+- **U11 Owned versus borrowed returns.** Worked example: the contrast pair in
+  `wh_proto::keys`, where `builtin_group` returns an owned `Option<Vec<u8>>` and
+  `name_for_usage` returns a borrowed `Option<&'static str>`. Same file, same
+  shape, different ownership decision, with a real reason for each. In Go both
+  would be a slice and a string and the distinction would not exist.
+  This follows the flagship on purpose. `Option<&'static str>` is only readable
+  once you know what a lifetime is, and the decision it encodes is only
+  interesting once you have had to make one yourself.
+- **U12 Static strings and borrowed structs.** Worked examples:
+  `wh_proto::keys::TABLE` as a `&[(&str, u8)]` const table, and the local
+  `struct Cfg<'a> { groups: &'a HashMap<String, Vec<u8>> }` inside
+  `wh_config::store`, which borrows rather than clones in order to serialise.
+
+### Phase 4: Modules, crates and tests
+
+Small, and placed here rather than later for two reasons. Privacy is the
+mechanism the whole of Phase 5 rests on, since a type cannot protect an
+invariant it cannot hide. And the flagship is now behind you, so the tests worth
+studying are tests for code you have already written a version of yourself.
+
+- **U13 Modules and visibility.** Against Go packages and capitalised exports.
+  Worked example: the nested `pub mod cmd`, `pub mod layout` and `pub mod order`
+  inside `wh_proto::cmds`.
+- **U14 Workspaces and crate boundaries.** Worked example: the four crate split,
+  and specifically why `wh-proto` contains no I/O at all. That single decision is
+  what makes the replay testing in U19 possible.
+- **U15 Tests, and what a good test is.** Worked examples: `#[cfg(test)] mod
+  tests` inside `frame.rs`, which is a Go programmer's first surprise since tests
+  live in the same file rather than a `_test.go` sibling, against the integration
+  test at `crates/wh-cli/tests/dump.rs`. Read
+  `frame::tests::checksum_pins_last_payload_byte_term` closely. It exists
+  specifically so that deleting a term from the checksum would fail the suite.
+  That is the difference between a test and a test that catches something.
+  You wrote a version of `frame.rs` yourself in U10, so this is a comparison
+  rather than an introduction. Read its `FrameError` too, held back from U07 for
+  exactly this moment, and ask why it has a variant yours does not.
+
+### Phase 5: Types, traits and generics
+
+Go interfaces transfer almost directly, so the trait units are shorter than they
+would otherwise be. The deltas are explicitness, dispatch, and the fact that a
+derive generates a real trait impl subject to the same rules as a hand-written
+one. The phase opens on type design rather than traits, because a newtype with a
+private field is the smallest useful thing an `impl` block is for.
+
+- **U16 Newtypes and the invariant boundary.** A struct with a private field and
   a constructor returning `Result` is a wall. On the far side of it the value is
   known good, and no other code ever needs to check again. Parse once, do not
   validate everywhere.
@@ -397,26 +480,19 @@ design that depends on having `Result` first.
   module, try to construct an invalid one and satisfy yourself that you cannot.
   Self-check: why does `ProfileNumber` need two constructors and two separate
   error variants rather than one of each?
-
-### Phase 4: Traits and generics
-
-Go interfaces transfer almost directly, so this is shorter than it would
-otherwise be. The deltas are explicitness, dispatch, and the fact that a derive
-generates a real trait impl subject to the same rules as a hand-written one.
-
-- **U14 Traits versus Go interfaces.** The concept is familiar. The delta is that
+- **U17 Traits versus Go interfaces.** The concept is familiar. The delta is that
   `impl Trait for Type` must be written out, nothing is inferred. Also covers the
   derive traits, which Go has no equivalent of. Worked examples:
   `pub trait Transport` in `wh_device::transport`, and the derive list on `Um`,
   which is `Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord`.
-- **U15 Generics versus dyn.** In Go every interface value is dynamically
+- **U18 Generics versus dyn.** In Go every interface value is dynamically
   dispatched. In Rust the default is generics, monomorphised at compile time,
   and `dyn Trait` is the opt-in Go-shaped alternative. Worked examples:
   `Session<T: Transport>` and the roughly ten `<T: Transport>` functions in
   `wh_device::ops`, against `impl Transport for Box<dyn Transport>`. That impl
   carries a doc comment explaining exactly why both exist in one codebase, which
   is rare and worth reading closely.
-- **U16 Traits as a testing seam.** Worked examples: `ReplayTransport` in
+- **U19 Traits as a testing seam.** Worked examples: `ReplayTransport` in
   `wh_device::replay` and `FlakyTransport` in the `wh_device::session` tests.
   This is the same pattern as accepting an interface in Go to fake it in tests,
   so the idea lands immediately. The point of the unit is seeing it done well:
@@ -426,7 +502,7 @@ generates a real trait impl subject to the same rules as a hand-written one.
   key code in and an outcome out, from the `ratatui` and `crossterm` calls that
   draw it. The interesting half is unit tested with no terminal attached, for
   the same reason the protocol stack is tested with no keyboard attached.
-- **U17 Serde, derive macros and the orphan rule.** `#[derive(Serialize,
+- **U20 Serde, derive macros and the orphan rule.** `#[derive(Serialize,
   Deserialize)]` writes trait impls for you at compile time, which is why this
   sits in the traits phase: it is traits, generated.
   Coming from Go: `encoding/json` and struct tags transfer almost directly.
@@ -444,7 +520,7 @@ generates a real trait impl subject to the same rules as a hand-written one.
   `#[serde(with = "crate::profile")]` on `Snapshot::profile` points the derive at
   it. The bridge goes through `ProfileNumber`'s public constructors only, so a
   hand-edited snapshot claiming `profile = 0` is rejected on load by exactly the
-  invariant a live device reply is held to. That is U13's wall still standing at
+  invariant a live device reply is held to. That is U16's wall still standing at
   the file boundary.
   Also read the `#[serde(default)]` on `KeyToml`'s keyset fields, which is what
   lets snapshots written before those fields existed still load today. Format
@@ -453,22 +529,6 @@ generates a real trait impl subject to the same rules as a hand-written one.
   field and make the old file still load.
   Self-check: why can `wh-config` not simply write `impl Serialize for
   ProfileNumber`, and what are the three ways round it?
-
-### Phase 5: Modules, crates and tests
-
-- **U18 Modules and visibility.** Against Go packages and capitalised exports.
-  Worked example: the nested `pub mod cmd`, `pub mod layout` and `pub mod order`
-  inside `wh_proto::cmds`.
-- **U19 Workspaces and crate boundaries.** Worked example: the four crate split,
-  and specifically why `wh-proto` contains no I/O at all. That single decision is
-  what makes `ReplayTransport` possible.
-- **U20 Tests, and what a good test is.** Worked examples: `#[cfg(test)] mod
-  tests` inside `frame.rs`, which is a Go programmer's first surprise since tests
-  live in the same file rather than a `_test.go` sibling, against the integration
-  test at `crates/wh-cli/tests/dump.rs`. Read
-  `frame::tests::checksum_pins_last_payload_byte_term` closely. It exists
-  specifically so that deleting a term from the checksum would fail the suite.
-  That is the difference between a test and a test that catches something.
 
 ### Phase 6: No Go intuition and no worked example
 
@@ -610,10 +670,10 @@ while never once performing a write on the device.
      write to a temp file, then rename, because a filesystem offers an atomic
      swap. A keyboard offers no rename. That is the whole reason the host side
      can prevent a half written state and the device side can only report one.
-     `DeviceError::NotPersisted` was an earlier attempt at that report and is
-     being removed as this is written, so read it with `git log -S NotPersisted`
-     rather than expecting to find it on disk. The decision is the lesson, not
-     the variant.
+     `DeviceError::NotPersisted` was an earlier attempt at that report. It has
+     since been removed from the tree entirely, so read it with
+     `git log -S NotPersisted` rather than expecting to find it on disk. The
+     decision is the lesson, not the variant.
   4. **On another device.** A mouse or a headset changes the usage page, the
      report length and the command bytes. It changes none of the above. You still
      cannot tell applied from saved without measuring it, and you still cannot
@@ -726,7 +786,7 @@ not that you finished.
    is now gone from the tree entirely. Those two units survive because they cite
    it as a decision to read in `git log`, not as a symbol expected on disk.
    Nothing else broke across roughly 160 commits.
-8. **Four units now depend on code younger than the guide.** U13, U17, U27 and
+8. **Four units now depend on code younger than the guide.** U16, U20, U27 and
    U32 cite the keyset layer, the serde bridge, the keyset dumps and the release
    script, all of which arrived in the last two days and none of which has
    reached v0.1. They are the likeliest to drift next.
@@ -749,7 +809,7 @@ not that you finished.
    recovery from a bad flash are a different subject from writing settings into
    a device that is already running its firmware. `keyboard-cli` never goes near
    it, there are no captures of it, and neither U29 nor U30 touches it.
-7. Writing a TUI. `wh_cli::picker` is read in U16 for how it separates pure state
+7. Writing a TUI. `wh_cli::picker` is read in U19 for how it separates pure state
    from terminal I/O, not as an invitation to learn `ratatui`.
 8. Licence and compliance work as a subject. U32 covers what shipping a binary
    obliges you to include, because that is part of shipping. Choosing a licence,
