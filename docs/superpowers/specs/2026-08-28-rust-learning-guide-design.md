@@ -2,7 +2,7 @@
 
 Date: 2026-08-28
 Status: draft, awaiting review
-Revision: 3, added the write and persistence units to Phase 7
+Revision: 4, added type design, serde, state diffing and shipping
 
 ## 1. Goal
 
@@ -87,18 +87,21 @@ because they block reading the reference code at all:
    compile, copy the snippet into the sandbox and build it there.
 2. **All practice happens in a separate sandbox repo**, `~/projects/rust-lab`.
    No shared state with `keyboard-cli` beyond reading it.
-3. **HID captures are never copied into any repository.** The durable set lives
-   at `~/wh-captures` and a working copy sits in `keyboard-cli/captures`, which
-   is gitignored. They carry the device serial number. Phase 7 reads them in
-   place with `cat`, `jq` and short scripts. Nothing copies a `.jsonl` into
-   `rust-lab`, which is a GitHub repository even though it is private.
+3. **Captures are never copied into any repository.** The durable set lives at
+   `~/wh-captures` and a working copy sits in `keyboard-cli/captures`, which is
+   gitignored. There are two sessions and two kinds. `2026-08-28` holds `.jsonl`
+   wire captures, one HID report per line. `2026-08-29-keysets` holds `.json`
+   state dumps, one whole-board snapshot per file. Both carry the device serial
+   number, so both are covered by this rule. Phase 7 reads them in place with
+   `cat`, `jq` and short scripts. Nothing is copied into `rust-lab`, which is a
+   GitHub repository even though it is private.
 4. **Claude may not write Rust in the sandbox.** Claude explains, hints, asks
    questions and reviews finished work. Iain types every line of Rust.
 5. **The schedule is irregular.** There is no weekly cadence. Every unit must be
    resumable cold after an arbitrary gap, so all state lives on disk, never in a
    chat session or in Iain's head.
 6. **The keyboard is never connected to, and nothing is ever written to it.**
-   Every unit, including the write and persistence units U26 and U27, runs
+   Every unit, including the write and persistence units U29 and U30, runs
    against a simulated device: the recorded captures in `~/wh-captures`, replayed
    through the same `Transport` trait the real hardware sits behind. No exercise
    opens a HID device, sends a report or asks Iain to plug anything in. This is a
@@ -271,10 +274,12 @@ what makes cold restarts work.
 
 ## 9. Curriculum
 
-Thirty units, U00 to U29, across nine phases. All pointers below were
-verified against `keyboard-cli` on 2026-08-28, and the Phase 7 protocol claims
-were verified against the captures in `~/wh-captures` on the same date. The two
-write and persistence units, U26 and U27, were verified on 2026-08-29.
+Thirty-four units, U00 to U33, across nine phases. Every pointer below was
+re-verified against `keyboard-cli` on 2026-08-30, after roughly 160 commits had
+landed on it. All of them still resolved except `DeviceError::NotPersisted`,
+which has now gone entirely and which U30 already cites through `git log`. The
+four units added on that date, U13, U17, U27 and U32, were verified at the same
+time.
 
 The shape follows directly from section 2. Phases 1 and 2 are the largest
 because ownership and the `&T` versus `&mut T` split are the only genuinely new
@@ -342,7 +347,8 @@ Go gives a head start on the syntax and none at all on the rules.
 ### Phase 3: Errors
 
 Go transfers well here. The model is already familiar, so this phase teaches the
-ergonomics rather than the concept.
+ergonomics rather than the concept, and then closes on the one piece of type
+design that depends on having `Result` first.
 
 - **U09 Option and Result.** Against Go's `(T, error)` and zero values. The new
   idea is that absence is a type, not a nil. Worked examples:
@@ -357,42 +363,106 @@ ergonomics rather than the concept.
 - **U12 Layering errors across crates.** Worked example:
   `DeviceError::Frame(#[from] wh_proto::frame::FrameError)`, which is what makes
   `?` convert a `FrameError` into a `DeviceError` with no code. Then the `Batch`
-  and `NotPersisted` variants, which carry how many frames already reached the
-  device. Those two are unusually good error design and make a strong critique
-  target: the error tells the user what state their hardware is actually in.
+  variant, which carries how many frames already reached the device, and
+  `KeysetKindMismatch { expected, found }`, which names both sides of the
+  mismatch rather than saying only that one happened. Those are unusually good
+  error design and make a strong critique target: the error tells the user what
+  state their hardware is actually in.
+- **U13 Newtypes and the invariant boundary.** A struct with a private field and
+  a constructor returning `Result` is a wall. On the far side of it the value is
+  known good, and no other code ever needs to check again. Parse once, do not
+  validate everywhere.
+  Worked example one: `wh_proto::cmds::ProfileNumber(u8)`. The field is private
+  and there are two constructors, `from_wire_index` for the wire's zero-based
+  index and `from_one_based` for a stored one-based number, each with its own
+  error variant so the message can name which convention was broken. The
+  off-by-one between what the UI shows and what the wire carries stops being a
+  bug that can happen.
+  Worked example two: `wh_device::keyset::Membership` and `KeysetIndex`. Both
+  have private fields, and both carry the layout they belong to, so a caller
+  cannot pair one layout's entries with the other layout's kind. Their doc
+  comments say plainly that the only way to build one is `read_membership` or
+  `next_index`. Read `KeysetIndex::restoring` too: it is a deliberate escape
+  hatch for `wh restore`, and it is documented with the reason it has to exist.
+  That is what a justified hole in a wall looks like.
+  Coming from Go: the instinct is familiar, since Go has unexported fields and
+  defined types. It breaks in one place, and the break is the point. Go always
+  gives you the zero value, so `ProfileNumber{}` or `var p ProfileNumber` is
+  always reachable and the invariant holds only by everyone's good behaviour. A
+  Rust type with a private field and no `Default` cannot be built at all except
+  through your constructor, so "every value of this type is valid" is a
+  guarantee rather than a convention.
+  Exercise: define a type wrapping a number with a range invariant. Private
+  field, constructor returning `Result`, accessors. Then, from outside the
+  module, try to construct an invalid one and satisfy yourself that you cannot.
+  Self-check: why does `ProfileNumber` need two constructors and two separate
+  error variants rather than one of each?
 
 ### Phase 4: Traits and generics
 
 Go interfaces transfer almost directly, so this is shorter than it would
-otherwise be. The deltas are explicitness and dispatch.
+otherwise be. The deltas are explicitness, dispatch, and the fact that a derive
+generates a real trait impl subject to the same rules as a hand-written one.
 
-- **U13 Traits versus Go interfaces.** The concept is familiar. The delta is that
+- **U14 Traits versus Go interfaces.** The concept is familiar. The delta is that
   `impl Trait for Type` must be written out, nothing is inferred. Also covers the
   derive traits, which Go has no equivalent of. Worked examples:
   `pub trait Transport` in `wh_device::transport`, and the derive list on `Um`,
   which is `Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord`.
-- **U14 Generics versus dyn.** In Go every interface value is dynamically
+- **U15 Generics versus dyn.** In Go every interface value is dynamically
   dispatched. In Rust the default is generics, monomorphised at compile time,
   and `dyn Trait` is the opt-in Go-shaped alternative. Worked examples:
   `Session<T: Transport>` and the roughly ten `<T: Transport>` functions in
   `wh_device::ops`, against `impl Transport for Box<dyn Transport>`. That impl
   carries a doc comment explaining exactly why both exist in one codebase, which
   is rare and worth reading closely.
-- **U15 Traits as a testing seam.** Worked examples: `ReplayTransport` in
+- **U16 Traits as a testing seam.** Worked examples: `ReplayTransport` in
   `wh_device::replay` and `FlakyTransport` in the `wh_device::session` tests.
   This is the same pattern as accepting an interface in Go to fake it in tests,
   so the idea lands immediately. The point of the unit is seeing it done well:
   the whole protocol stack is tested with no keyboard plugged in.
+  Second worked example, the same idea in a different disguise:
+  `wh_cli::picker` splits a pure `PickerState`, which is selection state plus a
+  key code in and an outcome out, from the `ratatui` and `crossterm` calls that
+  draw it. The interesting half is unit tested with no terminal attached, for
+  the same reason the protocol stack is tested with no keyboard attached.
+- **U17 Serde, derive macros and the orphan rule.** `#[derive(Serialize,
+  Deserialize)]` writes trait impls for you at compile time, which is why this
+  sits in the traits phase: it is traits, generated.
+  Coming from Go: `encoding/json` and struct tags transfer almost directly.
+  `#[serde(default)]` covers what a missing field should become on read, and
+  `skip_serializing_if` covers what to leave out on write. The genuinely new part
+  is the orphan rule.
+  The orphan rule: you may implement a trait for a type only if you own the trait
+  or you own the type. `wh-config` owns neither serde's traits nor `wh-proto`'s
+  `ProfileNumber`, so it cannot write that impl at all. Go has a comparable rule,
+  in that you cannot define a method on another package's type, but Go never
+  meets the problem because `encoding/json` reflects at run time instead of
+  generating code.
+  Worked example: `wh_config::profile`, a module that exists solely to get round
+  this. Its module doc states the whole problem in six lines, and
+  `#[serde(with = "crate::profile")]` on `Snapshot::profile` points the derive at
+  it. The bridge goes through `ProfileNumber`'s public constructors only, so a
+  hand-edited snapshot claiming `profile = 0` is rejected on load by exactly the
+  invariant a live device reply is held to. That is U13's wall still standing at
+  the file boundary.
+  Also read the `#[serde(default)]` on `KeyToml`'s keyset fields, which is what
+  lets snapshots written before those fields existed still load today. Format
+  evolution is most of what serialisation work actually is.
+  Exercise: give a type JSON serialisation, write a file with it, then add a
+  field and make the old file still load.
+  Self-check: why can `wh-config` not simply write `impl Serialize for
+  ProfileNumber`, and what are the three ways round it?
 
 ### Phase 5: Modules, crates and tests
 
-- **U16 Modules and visibility.** Against Go packages and capitalised exports.
+- **U18 Modules and visibility.** Against Go packages and capitalised exports.
   Worked example: the nested `pub mod cmd`, `pub mod layout` and `pub mod order`
   inside `wh_proto::cmds`.
-- **U17 Workspaces and crate boundaries.** Worked example: the four crate split,
+- **U19 Workspaces and crate boundaries.** Worked example: the four crate split,
   and specifically why `wh-proto` contains no I/O at all. That single decision is
   what makes `ReplayTransport` possible.
-- **U18 Tests, and what a good test is.** Worked examples: `#[cfg(test)] mod
+- **U20 Tests, and what a good test is.** Worked examples: `#[cfg(test)] mod
   tests` inside `frame.rs`, which is a Go programmer's first surprise since tests
   live in the same file rather than a `_test.go` sibling, against the integration
   test at `crates/wh-cli/tests/dump.rs`. Read
@@ -407,11 +477,11 @@ runtime, and `keyboard-cli` uses none of them, so this phase has neither an
 analogy nor an example to lean on. It gets more support, not less: worked
 examples must be written into the briefs themselves.
 
-- **U19 Shared ownership: Rc and Arc.** Why a garbage collector's job becomes a
+- **U21 Shared ownership: Rc and Arc.** Why a garbage collector's job becomes a
   type when there is no collector.
-- **U20 Interior mutability: Cell and RefCell.** Mutation through a shared
+- **U22 Interior mutability: Cell and RefCell.** Mutation through a shared
   reference, and why the borrow rules move from compile time to run time.
-- **U21 Concurrency: threads, Send and Sync.** Against goroutines and channels.
+- **U23 Concurrency: threads, Send and Sync.** Against goroutines and channels.
   Included because Go fluency guarantees this question gets asked, and because
   `Send` and `Sync` are the payoff for everything in Phases 1 and 2. Optional in
   the sense that it can be deferred, not skipped.
@@ -421,23 +491,23 @@ examples must be written into the briefs themselves.
 The most motivating material available, because it is the reason the repository
 exists. It is also a distinct skill from learning Rust: this phase teaches
 protocol reverse engineering, using Rust as the tool. It sits before graduation
-because U29 critiques `wh-device`, which is the hardware layer, and that critique
+because U33 critiques `wh-device`, which is the hardware layer, and that critique
 would be hollow without it.
 
 No unit in this phase requires the keyboard, or a build of `keyboard-cli`. Every
 exercise runs against the recorded captures, and nothing in this phase ever sends
-a byte to real hardware. See hard constraint 6. This matters most in U26 and U27,
+a byte to real hardware. See hard constraint 6. This matters most in U29 and U30,
 which are about writing: the point is to understand the write path completely
 while never once performing a write on the device.
 
-- **U22 How a keyboard talks: USB, HID and reports.** Report descriptors, usage
+- **U24 How a keyboard talks: USB, HID and reports.** Report descriptors, usage
   pages, and why a vendor puts its configuration channel on a private usage page
   rather than the standard keyboard one. Worked example: `wh_device::hid`,
   specifically `IDS` as the (vendor id, product id) pairs, `USAGE_PAGE` of
   `0xFFA0` and `USAGE` of `0x01`. That page number is in the vendor-defined
   range, which is exactly why the configurator can talk to the board without the
   operating system treating the traffic as keystrokes.
-- **U23 The two things called a shim.** They are unrelated and the shared name
+- **U25 The two things called a shim.** They are unrelated and the shared name
   causes real confusion.
   1. A **platform** shim: `bin/wh`, three lines of bash that exec a Windows
      `.exe` because the keyboard is on the Windows host and WSL cannot see USB.
@@ -448,16 +518,40 @@ while never once performing a write on the device.
      header comment on why `ArrayBuffer.isView` is the correct discriminator and
      why a view's `byteOffset` must be read explicitly. Both are real bugs that
      silently log the wrong bytes.
-- **U24 Capture and diff methodology.** The transferable skill, and it applies
+- **U26 Capture and diff methodology.** The transferable skill, and it applies
   to a mouse, a headset or anything else with a vendor configurator. Five steps:
   find the vendor's own software, get between it and the device, drive one single
   variable per capture, diff the captures to locate meaning, then prove the codec
   against the recording. Worked example: `capture/README.md`, which is emphatic
   about the one-variable rule and explains why.
-  Exercise: diff `rt-on-w-0.5.jsonl` against `rt-off-w.jsonl` in `~/wh-captures`
-  and locate, unaided, the byte that carries the travel distance. No Rust
-  required, and it is the single best demonstration of why step three matters.
-- **U25 Golden testing against real traffic.** Worked example:
+  Exercise: diff `rt-on-w-0.5.jsonl` against `rt-off-w.jsonl` in
+  `~/wh-captures/2026-08-28` and locate, unaided, the byte that carries the
+  travel distance. No Rust required, and it is the single best demonstration of
+  why step three matters.
+- **U27 State diffing, the other way to find out.** U26 diffs the wire. This unit
+  diffs the state. When one click in the vendor UI produces hundreds of frames,
+  reading the device's own settings before and after is often faster and always
+  clearer than decoding the traffic, and the two methods check each other.
+  Worked example: `~/wh-captures/2026-08-29-keysets`, nine `wh dump` JSON
+  snapshots taken between vendor actions, running baseline, create, create,
+  create, delete, create, custom value, restore. One change per step, the same
+  single-variable discipline U26 insists on, applied to state instead of bytes.
+  Each dump is all 68 keys with their actuation point, mode and keyset
+  membership, so a plain diff of two files shows what a keyset is without a
+  single frame being decoded.
+  Worked example two: `docs/keysets.md` in `keyboard-cli`, as a model of how to
+  write findings up. Its opening says everything in it is measured and that
+  anything inferred is labelled as such. It states allocation as max plus one,
+  monotonic, never reusing a gap, then gives the table of five measurements
+  across both layouts that supports it. Read what it declines to claim as
+  closely as what it claims.
+  Exercise: diff `dump-05-delete-ap-1.json` against `dump-06-create-ap-3.json`
+  and work out the allocation rule unaided, in particular what happens to the
+  index that was just deleted. Then check yourself against `docs/keysets.md` and
+  write the comparison into `docs/critiques/`.
+  These dumps carry the device serial exactly as the wire captures do, so hard
+  constraint 3 applies to them unchanged: read them where they are, copy nothing.
+- **U28 Golden testing against real traffic.** Worked example:
   `crates/wh-proto/tests/golden.rs`, which replays captures through the parser
   and checks it agrees with what the device actually said. Three findings from
   the captures are given as worked analysis, because each teaches something:
@@ -471,7 +565,7 @@ while never once performing a write on the device.
      pad with `0x00` and only 9 with `0xFF`, so there is no bug. **n=1 is not a
      pattern** is the most important habit in this work, and this is a real
      instance of it nearly producing a wrong conclusion.
-- **U26 The write path: from a flag to bytes on the wire.** Reading is safe and
+- **U29 The write path: from a flag to bytes on the wire.** Reading is safe and
   writing is not, so this unit follows one settings change all the way down.
   Trace `wh set rt --keys w --set 0.5` from `wh_cli::run` into
   `wh_device::ops::rt_records`, into `wh_proto::cmds::write_key_records`, into
@@ -498,7 +592,7 @@ while never once performing a write on the device.
   device and nothing sent. If a later exercise wants to see a whole write
   sequence run end to end, it runs against a replayed capture, the way
   `wh_device::replay::ReplayTransport` does it, and never against the board.
-- **U27 Does it survive a power cycle?** The persistence question, and the
+- **U30 Does it survive a power cycle?** The persistence question, and the
   honest answer to it.
   1. **Volatile versus non-volatile.** A setting can be live on the board and
      still vanish when the cable is pulled. Applied and saved are two different
@@ -527,15 +621,37 @@ while never once performing a write on the device.
   Exercise: search the captures in `~/wh-captures` for any frame carrying order
   `0x02` and satisfy yourself that there is none. Then write down, in
   `docs/critiques/`, what you would have to measure to settle whether the board
-  persists by itself. This pairs directly with the n=1 lesson in U25. There the
+  persists by itself. This pairs directly with the n=1 lesson in U28. There the
   evidence was a single frame, here it is an absence, which is weaker still.
 
 ### Phase 8: Graduation
 
-- **U28 Build a complete CLI.** In the sandbox, unaided: clap subcommands, a
+- **U31 Build a complete CLI.** In the sandbox, unaided: clap subcommands, a
   config file loaded and saved, typed errors, unit and integration tests. It
   mirrors the shape of `wh-cli` without copying it.
-- **U29 Critique the reference.** Read `wh-device` and `wh-cli` properly and
+- **U32 Shipping it.** Getting a Rust binary to somebody else. No new language
+  content, which is why it sits here and not earlier.
+  1. **Cross compilation.** The keyboard is on the Windows host and WSL cannot
+     see USB, so the binary is built for `x86_64-pc-windows-gnu`.
+     `.cargo/config.toml` is two lines naming the mingw-w64 linker. U25 showed
+     the `bin/wh` shim that runs the resulting exe; this is the half that
+     produces it.
+  2. **Packaging.** `scripts/package-release.sh` builds the archive that actually
+     reaches a recipient, and `dist/` holds the result. Read its header comment
+     on why the version is parsed with `sed -n ... p` rather than a bare `s///`:
+     a non-matching line would otherwise pass through unchanged and end up in the
+     archive's filename.
+  3. **Licence obligations.** Distributing a binary distributes every dependency
+     compiled into it. `LICENSE`, `NOTICE`, `THIRD_PARTY_LICENSES.md` and
+     `THIRD_PARTY_NOTICES.md` exist for that, and the third-party file is
+     explicit that it covers two separate things: the crates.io graph, and the
+     Rust standard library and mingw-w64 runtimes that the linker adds beyond
+     that graph. An earlier draft covered only the first and was wrong. Go
+     programmers meet this too and usually ignore it until somebody asks.
+  Exercise: package the CLI from U31. A release build, an archive, and a
+  third-party notices file generated from your own dependency tree rather than
+  written by hand.
+- **U33 Critique the reference.** Read `wh-device` and `wh-cli` properly and
   write a critique: what is well designed, what you would do differently, what
   you still do not understand. This document is the actual proof of the goal.
   Being able to write it is the thing that cannot currently be done.
@@ -557,9 +673,19 @@ inside forty minutes. Units must therefore never assume a clean tree or a
 particular branch. Read whatever is on disk, and if a cited symbol has moved,
 `git log -S <symbol>` finds where it went.
 
+Two days later the estimate looks conservative. By 2026-08-30 the repo had taken
+roughly 160 further commits, sat on branch `phase-2-keysets` with two agent
+worktree branches alongside it, gained a whole keyset device layer, moved its
+storage from TOML to JSON, acquired a `ratatui` picker, relicensed to Apache-2.0
+and shipped a packaged Windows binary. Exactly one cited symbol broke in all of
+that, `DeviceError::NotPersisted`, and it broke in the way U30 had already
+predicted. Citing by crate and symbol is doing its job.
+
 Drift is also an asset, not only a cost. While the guide runs, `keyboard-cli`
 keeps receiving agent-written Rust. Once Iain reaches Phase 4, a recent diff from
-that repo becomes a live review exercise with no authoring effort.
+that repo becomes a live review exercise with no authoring effort. That is no
+longer theoretical: the keyset work alone is a large, self-contained, well
+documented diff sitting there waiting to be reviewed.
 
 ## 11. Resumability
 
@@ -590,17 +716,25 @@ not that you finished.
    outside any repository, and the README notes they are hard to replace because
    retaking them means another session at the keyboard with the vendor
    configurator open. If that directory is lost, Phase 7 loses its exercises.
-6. **Motivation risk.** Thirty units with no schedule can stall. The
+6. **Motivation risk.** Thirty-four units with no schedule can stall. The
    mitigation is that units are small, self-contained and individually
    finishable. There is no dependency chain long enough that stalling loses
    everything.
-7. **The write and persistence path is being actively refactored.** While this
-   revision was written, `transport.rs` and `ops.rs` were both dirty on branch
-   `phase-1`, `DeviceError::NotPersisted` had already gone from the enum, and a
-   test in `ops.rs` still matched on it. U26 and U27 cite exactly that area, so
-   they are the units most likely to need a pointer fix.
-   `scripts/check-pointers.sh` is the mitigation, and this is the case it exists
-   for.
+7. **The write path refactor happened, and cost one pointer.** Recorded here
+   because it is the only measured data point on how badly drift actually bites.
+   `DeviceError::NotPersisted` was mid-removal when U29 and U30 were written and
+   is now gone from the tree entirely. Those two units survive because they cite
+   it as a decision to read in `git log`, not as a symbol expected on disk.
+   Nothing else broke across roughly 160 commits.
+8. **Four units now depend on code younger than the guide.** U13, U17, U27 and
+   U32 cite the keyset layer, the serde bridge, the keyset dumps and the release
+   script, all of which arrived in the last two days and none of which has
+   reached v0.1. They are the likeliest to drift next.
+   `scripts/check-pointers.sh` is still the mitigation.
+9. **The captures now come in two shapes.** The wire captures and the state dumps
+   are used by different units for different purposes, and only the wire set has
+   a golden test pinning it. Losing `2026-08-29-keysets` would cost U27 its
+   exercise with nothing in the repository noticing.
 
 ## 13. Out of scope
 
@@ -614,4 +748,9 @@ not that you finished.
 6. Firmware flashing. Replacing the firmware image, bootloaders, DFU and
    recovery from a bad flash are a different subject from writing settings into
    a device that is already running its firmware. `keyboard-cli` never goes near
-   it, there are no captures of it, and neither U26 nor U27 touches it.
+   it, there are no captures of it, and neither U29 nor U30 touches it.
+7. Writing a TUI. `wh_cli::picker` is read in U16 for how it separates pure state
+   from terminal I/O, not as an invitation to learn `ratatui`.
+8. Licence and compliance work as a subject. U32 covers what shipping a binary
+   obliges you to include, because that is part of shipping. Choosing a licence,
+   or auditing one, is not part of learning Rust.
