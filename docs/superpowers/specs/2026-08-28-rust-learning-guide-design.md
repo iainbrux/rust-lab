@@ -2,7 +2,7 @@
 
 Date: 2026-08-28
 Status: draft, awaiting review
-Revision: 5, reordered the spine so no unit needs a later unit's concept
+Revision: 6, scaffolding built, three assumptions corrected against reality
 
 ## 1. Goal
 
@@ -93,8 +93,10 @@ because they block reading the reference code at all:
    wire captures, one HID report per line. `2026-08-29-keysets` holds `.json`
    state dumps, one whole-board snapshot per file. Both carry the device serial
    number, so both are covered by this rule. Phase 7 reads them in place with
-   `cat`, `jq` and short scripts. Nothing is copied into `rust-lab`, which is a
-   GitHub repository even though it is private.
+   `cat`, short scripts, and `jq` if it is installed. As of 2026-09-03 it is
+   not, on this machine, so Phase 7's briefs should use `python3` or say to
+   install `jq` first. Nothing is copied into `rust-lab`, which is a GitHub
+   repository even though it is private.
 4. **Claude may not write Rust in the sandbox.** Claude explains, hints, asks
    questions and reviews finished work. Iain types every line of Rust.
 5. **The schedule is irregular.** There is no weekly cadence. Every unit must be
@@ -161,17 +163,20 @@ they have never attempted.
   CLAUDE.md               the agent contract in prose
   GUIDE.md                index of all units, the map
   PROGRESS.md             current state, updated as units complete
-  GO-TO-RUST.md           the translation table, see section 7
-  .claude/settings.json   the hard denies
+  GO-TO-RUST.md           the translation table, see section 7. Not written yet.
+  .claude/settings.json   the file denies
+  .claude/hooks/guard.py  the three denies a permission rule cannot express
   docs/
     superpowers/specs/    this document
     critiques/            written comparisons, one per mirror exercise
   briefs/
-    u01-reading-rust.md   the unit brief, seven sections. Claude writes these.
+    u00-sandbox-and-toolchain.md   the unit brief, seven sections plus a
+                                   machine-readable pointer line. Claude writes
+                                   these.
   units/
-    u01-reading-rust/     a crate Iain creates with cargo new. Claude denied.
+    u00-toolchain/        a crate Iain creates with cargo new. Claude denied.
   scripts/
-    check-pointers.sh     staleness check against keyboard-cli
+    check-pointers.sh     staleness check against keyboard-cli. Not written yet.
 ```
 
 Briefs and crates are deliberately kept in separate trees. If a brief lived
@@ -184,6 +189,17 @@ starts work. It also makes the deny rule a simple `units/**` with no exceptions.
 A Cargo workspace with one crate per unit means `cargo test` at the root
 instantly answers "does everything I did before still pass" after a three week
 gap. That is the cheapest possible re-entry signal.
+
+One correction, measured on cargo 1.93.1 while the scaffolding was built. The
+root manifest cannot be valid before the first unit crate exists. `members =
+["units/*"]` is a glob and cargo refuses a glob that matches nothing, failing
+with `failed to load manifest for workspace member .../units/*`. Nor does
+`members = []` help: `cargo metadata` accepts it but `cargo test` then fails
+with "the workspace has no members". So the re-entry ritual's second step fails
+until U00 is done, and that is unavoidable rather than a mistake. It is turned
+into U00's first exercise instead: run it, read the error, work out why, and
+fix it by creating the crate. The reason is also written into `Cargo.toml`
+itself, where somebody hitting the error will actually look.
 
 ## 6. Agent policy
 
@@ -222,12 +238,40 @@ Because `units/**` is denied outright, Claude cannot even scaffold a unit crate.
 Every brief therefore opens by telling Iain to run `cargo new --lib` himself.
 This is deliberate. The first act of every unit is typing something.
 
-### 6.4 Open item
+### 6.4 Resolved: how the denies are actually expressed
 
-The exact `settings.json` syntax for denying a subagent by name needs verifying
-against the installed Claude Code version before it is relied on. Do not assume
-it. If the deny cannot be expressed, the prose contract in `CLAUDE.md` carries
-that part instead and the file denies remain the real enforcement.
+Verified against Claude Code 2.1.236 on 2026-09-03, and now built.
+
+**A subagent cannot be denied by name as a permission rule.** There is no
+`Agent(...)` rule form in the settings schema. Rules 1 and 3 of section 6.1 are
+ordinary permission rules and are in `.claude/settings.json`. Rules 2 and 4 are
+not expressible that way and live in a `PreToolUse` hook,
+`.claude/hooks/guard.py`, which returns `permissionDecision: "deny"`:
+
+1. A Bash command that writes into `units/`. Prefix-wildcard rules cannot catch
+   this, because a shell redirection can put the path anywhere in the command
+   string. The hook matches write verbs and redirections whose target mentions
+   `units/`, and deliberately leaves reads alone, since reviewing Iain's code is
+   most of what the agent is for.
+2. A `cargo` run inside `keyboard-cli`, in the two shapes that actually reach
+   it: a `cd` into that tree followed by `cargo`, and `cargo --manifest-path`
+   pointed at it. Plain `grep cargo keyboard-cli/...` stays allowed.
+3. The `rust-implementer`, `algorithms-implementer` and `python-implementer`
+   subagents, matched on `subagent_type`.
+
+Two things learned building it, both worth keeping:
+
+**The guard must fail closed.** The first version was shell and used `jq`, which
+is not installed on this machine. It failed open: every single deny case
+returned "allow" while looking like it worked. A guard that fails open is worse
+than no guard, because it produces false confidence. It is Python now, anything
+unparseable is denied, and it ships with a 21 case test covering both what must
+be blocked and what must not.
+
+**The hook is not live until the settings file has been loaded.** A session that
+started before `.claude/settings.json` existed does not enforce it at all.
+After a fresh clone, open `/hooks` once or restart. This is noted in `CLAUDE.md`
+because it is the one way the whole contract can silently be absent.
 
 ## 7. GO-TO-RUST.md
 

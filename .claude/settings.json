@@ -1,0 +1,27 @@
+{
+  "permissions": {
+    "deny": [
+      "Edit(units/**)",
+      "Write(units/**)",
+      "NotebookEdit(units/**)",
+      "Edit(//home/iainbrux/projects/keyboard-cli/**)",
+      "Write(//home/iainbrux/projects/keyboard-cli/**)",
+      "NotebookEdit(//home/iainbrux/projects/keyboard-cli/**)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Agent|Task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PROJECT_DIR:-/home/iainbrux/projects/rust-lab}/.claude/hooks/guard.py\"",
+            "timeout": 10,
+            "statusMessage": "Checking the sandbox contract"
+          }
+        ]
+      }
+    ]
+  }
+}

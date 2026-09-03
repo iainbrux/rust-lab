@@ -1,0 +1,44 @@
+# Progress
+
+One row per unit. `Status` is one of `not started`, `in progress` or `done`.
+
+The `Note` column is the important one. Write down where you got stuck, what
+surprised you, or what you still do not believe. Coming back cold in three
+weeks, that is the only genuinely useful information on the page.
+
+| Unit | Title | Status | Completed | Note |
+|---|---|---|---|---|
+| U00 | Sandbox and toolchain | not started | | |
+| U01 | The syntax Go does not have | not started | | |
+| U02 | Ownership, moves and Copy | not started | | |
+| U03 | Box and the heap | not started | | |
+| U04 | `&T` versus `&mut T` | not started | | |
+| U05 | Option and Result | not started | | |
+| U06 | The `?` operator | not started | | |
+| U07 | Error enums with thiserror | not started | | |
+| U08 | Layering errors across crates | not started | | |
+| U09 | `&` and `*` in expressions versus patterns | not started | | |
+| U10 | Borrowing from an input buffer, and lifetimes | not started | | |
+| U11 | Owned versus borrowed returns | not started | | |
+| U12 | Static strings and borrowed structs | not started | | |
+| U13 | Modules and visibility | not started | | |
+| U14 | Workspaces and crate boundaries | not started | | |
+| U15 | Tests, and what a good test is | not started | | |
+| U16 | Newtypes and the invariant boundary | not started | | |
+| U17 | Traits versus Go interfaces | not started | | |
+| U18 | Generics versus dyn | not started | | |
+| U19 | Traits as a testing seam | not started | | |
+| U20 | Serde, derive macros and the orphan rule | not started | | |
+| U21 | Shared ownership: Rc and Arc | not started | | |
+| U22 | Interior mutability: Cell and RefCell | not started | | |
+| U23 | Concurrency: threads, Send and Sync | not started | | |
+| U24 | How a keyboard talks: USB, HID and reports | not started | | |
+| U25 | The two things called a shim | not started | | |
+| U26 | Capture and diff methodology | not started | | |
+| U27 | State diffing, the other way to find out | not started | | |
+| U28 | Golden testing against real traffic | not started | | |
+| U29 | The write path: from a flag to bytes on the wire | not started | | |
+| U30 | Does it survive a power cycle? | not started | | |
+| U31 | Build a complete CLI | not started | | |
+| U32 | Shipping it | not started | | |
+| U33 | Critique the reference | not started | | |

@@ -1,0 +1,24 @@
+# Workspace root for the Rust learning guide sandbox. One crate per unit, under
+# units/, each created by Iain as he starts that unit.
+#
+# `members` is a glob, and cargo does not tolerate it matching nothing. With an
+# empty units/ tree every cargo command at this root fails with:
+#
+#   error: failed to load manifest for workspace member `.../units/*`
+#
+# That is expected before U00 is done, and it is the first thing U00 fixes.
+# Creating the first crate is what makes this manifest valid. Setting
+# `members = []` instead does not help: `cargo metadata` accepts it but
+# `cargo test` then fails with "the workspace has no members", so there is no
+# arrangement that works before a unit crate exists. Both were measured on
+# cargo 1.93.1 before this file was written.
+[workspace]
+resolver = "2"
+members = ["units/*"]
+
+# Shared by every unit crate, so a unit's own Cargo.toml can say
+# `edition.workspace = true` and stay three lines long. This mirrors what
+# keyboard-cli does, which is worth comparing in U00's critique step.
+[workspace.package]
+edition = "2021"
+publish = false
