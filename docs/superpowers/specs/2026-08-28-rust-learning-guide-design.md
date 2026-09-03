@@ -268,10 +268,26 @@ than no guard, because it produces false confidence. It is Python now, anything
 unparseable is denied, and it ships with a 21 case test covering both what must
 be blocked and what must not.
 
-**The hook is not live until the settings file has been loaded.** A session that
-started before `.claude/settings.json` existed does not enforce it at all.
-After a fresh clone, open `/hooks` once or restart. This is noted in `CLAUDE.md`
-because it is the one way the whole contract can silently be absent.
+**Neither mechanism is live until the settings file has been loaded, and
+`/hooks` does not load it.** A session that started before
+`.claude/settings.json` existed enforces nothing. Opening `/hooks` was measured
+and left both the permission denies and the hook inert; only a new session
+picked them up. This is the one way the whole contract can silently be absent,
+so `CLAUDE.md` carries it together with a one-command probe.
+
+All five denies were then verified live in a fresh session on 2026-09-03: the
+`rust-implementer` dispatch, a Bash write into `units/`, a `cargo` run inside
+`keyboard-cli`, an `Edit` under `units/`, and an `Edit` inside `keyboard-cli`.
+The allow side was tested in the same pass and is intact: reads and `git log` in
+`keyboard-cli`, `grep` inside `units/`, and `cargo test` at the sandbox root all
+pass through. An over-blocking guard would have been a quieter failure than a
+leaky one, which is why that half was tested too.
+
+**One accepted false positive.** The Bash rules match the command string, so a
+command that merely quotes a blocked command is blocked as well. Editing the
+enforcement docs through a shell heredoc trips it. The fix is to edit
+documentation with the file tools, not to teach the guard about quoting: a guard
+that reasons about what is really a write is a guard with a hole in it.
 
 ## 7. GO-TO-RUST.md
 

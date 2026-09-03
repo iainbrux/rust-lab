@@ -69,10 +69,27 @@ version failed open when `jq` turned out to be missing, which is worse than no
 guard at all, so it is Python now and it has a test suite in its own docstring
 history.
 
-**The gap:** the hook only becomes live once Claude Code has loaded
-`.claude/settings.json`. In a session that started before that file existed it
-does nothing at all. After a fresh clone, or the first session after this
-scaffolding landed, open `/hooks` once or restart to load it.
+All five denies were verified live on 2026-09-03: the `rust-implementer`
+dispatch, a Bash write into `units/`, a `cargo` run inside `keyboard-cli`, an
+`Edit` under `units/`, and an `Edit` inside `keyboard-cli`. The allow side was
+checked in the same pass and is intact: reads and `git log` in `keyboard-cli`,
+`grep` inside `units/`, and `cargo test` at this root all pass through.
+
+**The gap:** neither the denies nor the hook do anything until Claude Code has
+loaded `.claude/settings.json`, and a session that started before that file
+existed never loads it. Opening `/hooks` was measured on 2026-09-03 and was
+**not** enough: both mechanisms stayed inert. Starting a new session is what
+loaded them. So after a fresh clone, restart before trusting any of this, and
+prove it with one probe: ask for a file to be created inside `units/`. A refusal
+naming hard constraint 4 means the guard is live. A shell error about the
+directory not existing means it is not.
+
+**One known false positive.** The Bash rules match the command string, so a
+command that merely quotes a blocked command is itself blocked. Writing this
+very paragraph through a Bash heredoc was refused. Edit documentation with the
+file tools rather than shell redirection and it does not come up. This is the
+right trade: the alternative is teaching the guard to parse quoting, and a guard
+that tries to be clever about what is really a write is a guard with a hole.
 
 ## Practical notes
 
