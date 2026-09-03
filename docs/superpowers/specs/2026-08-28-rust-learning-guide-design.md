@@ -2,7 +2,7 @@
 
 Date: 2026-08-28
 Status: draft, awaiting review
-Revision: 6, scaffolding built, three assumptions corrected against reality
+Revision: 7, forward-reference sweep over the reordered spine
 
 ## 1. Goal
 
@@ -404,7 +404,8 @@ two.
 - **U04 `&T` versus `&mut T`.** The split Go does not have. Many shared readers,
   or one exclusive writer, never both. Worked example:
   `Session::roundtrip(&mut self, req: &[u8; 64])` in `wh_device::session`, where
-  both kinds appear in one signature and each is the right choice.
+  both kinds appear in one signature and each is the right choice. Read the
+  parameters only. What that function returns is Phase 2's business.
 
 ### Phase 2: Errors
 
@@ -477,7 +478,8 @@ the only unfamiliar thing left in a signature is the lifetime itself.
 - **U12 Static strings and borrowed structs.** Worked examples:
   `wh_proto::keys::TABLE` as a `&[(&str, u8)]` const table, and the local
   `struct Cfg<'a> { groups: &'a HashMap<String, Vec<u8>> }` inside
-  `wh_config::store`, which borrows rather than clones in order to serialise.
+  `wh_config::store`, which borrows the data it is about to write out rather
+  than cloning it.
 
 ### Phase 4: Modules, crates and tests
 
@@ -489,9 +491,13 @@ studying are tests for code you have already written a version of yourself.
 - **U13 Modules and visibility.** Against Go packages and capitalised exports.
   Worked example: the nested `pub mod cmd`, `pub mod layout` and `pub mod order`
   inside `wh_proto::cmds`.
-- **U14 Workspaces and crate boundaries.** Worked example: the four crate split,
-  and specifically why `wh-proto` contains no I/O at all. That single decision is
-  what makes the replay testing in U19 possible.
+- **U14 Workspaces and crate boundaries.** Revisits, rather than introduces, the
+  observation U00 made from the manifests: `wh-proto` has one dependency and no
+  I/O at all. U00 noticed it. This unit is where the reasoning is earned, because
+  by now Iain has written code that had to sit on one side of that line. Worked
+  example: the four crate split, and specifically what would have to change to
+  put a single file read inside `wh-proto`. That decision is what makes the
+  replay testing in U19 possible.
 - **U15 Tests, and what a good test is.** Worked examples: `#[cfg(test)] mod
   tests` inside `frame.rs`, which is a Go programmer's first surprise since tests
   live in the same file rather than a `_test.go` sibling, against the integration
