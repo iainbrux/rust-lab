@@ -89,14 +89,12 @@ because they block reading the reference code at all:
    No shared state with `keyboard-cli` beyond reading it.
 3. **Captures are never copied into any repository.** The durable set lives at
    `~/wh-captures` and a working copy sits in `keyboard-cli/captures`, which is
-   gitignored. The durable set holds two sessions in two shapes: `2026-08-28`
-   holds `.jsonl` wire captures, one HID report per line, and
-   `2026-08-29-keysets` holds `.json` whole-board state dumps. As of 2026-09-06
-   the working copy also holds a third family that the durable set does not:
-   roughly thirty newer captures (wire keyset scenarios, SOCD, lighting, safety
-   zone, analog output, and a profile export envelope) from later sittings,
-   backed up nowhere. See risk 9. Everything here carries the device serial
-   number, so all of it is covered by this rule. Phase 7 reads them in place with
+   gitignored. The durable set holds five dated session directories in three
+   shapes: `.jsonl` wire captures, one HID report per line; the
+   `2026-08-29-keysets` directory of `.json` whole-board state dumps; and the
+   vendor's profile export strings as `.txt`. Its own README describes each
+   session. Everything there carries the device serial number, so all of it is
+   covered by this rule. Phase 7 reads them in place with
    `cat`, short scripts, and `jq` if it is installed. As of 2026-09-03 it is
    not, on this machine, so Phase 7's briefs should use `python3` or say to
    install `jq` first. Nothing is copied into `rust-lab`, which is a GitHub
@@ -913,16 +911,16 @@ not that you finished.
    script missing while it sat exactly where it always was, a false alarm this
    time, and the same bug would report a deleted brief target as present if its
    name appeared in prose somewhere.
-9. **The capture backup convention has already slipped.** `~/wh-captures` holds
-   the 2026-08-28 wire captures and the 2026-08-29 keyset dumps. Everything
-   captured since, roughly thirty files spanning wire keyset scenarios, SOCD,
-   lighting, safety zone, analog output and the profile export envelope, exists
-   only in the gitignored working copy at `keyboard-cli/captures`. A deleted
-   working copy loses them with nothing anywhere noticing, and retaking them
-   means another hardware session. Phase 7 currently cites only the backed-up
-   two, and should keep doing so until the newer families reach `~/wh-captures`.
-   Fixing the backup is a `keyboard-cli` decision, not this repo's, but this
-   guide is the thing that breaks quietly if it never happens.
+9. **The capture backup convention slips unless something re-checks it.** Found
+   on 2026-09-06: forty-seven captures from three later sittings existed only in
+   the gitignored working copy, where a deleted checkout would have lost them
+   with nothing noticing. Backfilled to `~/wh-captures` the same day,
+   checksum-verified, so the durable set is whole again and Phase 7 may cite any
+   of the five session directories. The standing rule, now also in that
+   directory's README: every new sitting gets copied into a new dated directory
+   there, and nothing in the durable set is ever overwritten. The re-entry
+   ritual is the natural place to notice a gap, since it already compares the
+   two worlds.
 
 ## 13. Out of scope
 
