@@ -2,7 +2,7 @@
 
 Date: 2026-08-28
 Status: draft, awaiting review
-Revision: 7, forward-reference sweep over the reordered spine
+Revision: 8, re-verified against keyboard-cli at 0.5.0-alpha, SOCD material added
 
 ## 1. Goal
 
@@ -89,10 +89,14 @@ because they block reading the reference code at all:
    No shared state with `keyboard-cli` beyond reading it.
 3. **Captures are never copied into any repository.** The durable set lives at
    `~/wh-captures` and a working copy sits in `keyboard-cli/captures`, which is
-   gitignored. There are two sessions and two kinds. `2026-08-28` holds `.jsonl`
-   wire captures, one HID report per line. `2026-08-29-keysets` holds `.json`
-   state dumps, one whole-board snapshot per file. Both carry the device serial
-   number, so both are covered by this rule. Phase 7 reads them in place with
+   gitignored. The durable set holds two sessions in two shapes: `2026-08-28`
+   holds `.jsonl` wire captures, one HID report per line, and
+   `2026-08-29-keysets` holds `.json` whole-board state dumps. As of 2026-09-06
+   the working copy also holds a third family that the durable set does not:
+   roughly thirty newer captures (wire keyset scenarios, SOCD, lighting, safety
+   zone, analog output, and a profile export envelope) from later sittings,
+   backed up nowhere. See risk 9. Everything here carries the device serial
+   number, so all of it is covered by this rule. Phase 7 reads them in place with
    `cat`, short scripts, and `jq` if it is installed. As of 2026-09-03 it is
    not, on this machine, so Phase 7's briefs should use `python3` or say to
    install `jq` first. Nothing is copied into `rust-lab`, which is a GitHub
@@ -335,11 +339,13 @@ what makes cold restarts work.
 ## 9. Curriculum
 
 Thirty-four units, U00 to U33, across nine phases. Every pointer below was
-re-verified against `keyboard-cli` on 2026-08-30, after roughly 160 commits had
-landed on it. All of them still resolved except `DeviceError::NotPersisted`,
-which has now gone entirely and which U30 already cites through `git log`. The
-four units added on that date, U16, U20, U27 and U32, were verified at the same
-time.
+re-verified against `keyboard-cli` on 2026-08-30 after roughly 160 commits, and
+again on 2026-09-06 after roughly 190 more, with that repo at 0.5.0-alpha on
+branch `phase-3-socd`. The second pass broke no pointer at all. One description
+drifted: the `rt_records` doc comment U29 praised at length has since been cut
+down, and U29 now says so. The pass also picked up new material worth citing:
+`docs/protocol.md` (U10, U24), `wh_cli::confirm` (U15) and `wh_proto::socd`
+(U16, U17).
 
 The shape follows from section 2 and from one rule: no unit may need a concept a
 later unit teaches. Ownership comes first, being the one large idea Go does not
@@ -462,6 +468,11 @@ the only unfamiliar thing left in a signature is the lifetime itself.
   `parse(report: &[u8]) -> Result<Reply<'_>, FrameError>`. The whole phase has
   been arranged to keep that file shut until you have written your own version,
   so do not spend the effort and then read it early.
+  The requirements to implement from now exist as prose: the Framing, Checksum
+  and Replies sections of `docs/protocol.md` in `keyboard-cli`, written up from
+  the captures on 2026-09-05. Reading those sections is not just allowed but the
+  intended starting point. They describe the wire format, not the Rust, so the
+  exercise survives contact with them. `frame.rs` itself stays shut.
   Exercise: implement checksum, frame and parse from the protocol requirements
   alone. It is a pure function over bytes with no I/O, it is fully testable, and
   the lifetime exists for a real reason rather than as an exercise. In Go this
@@ -508,6 +519,12 @@ studying are tests for code you have already written a version of yourself.
   You wrote a version of `frame.rs` yourself in U10, so this is a comparison
   rather than an introduction. Read its `FrameError` too, held back from U07 for
   exactly this moment, and ask why it has a variant yours does not.
+  Second worked example: the table-driven test in `wh_cli::confirm`, which
+  guards whole-board destructive writes behind a typed `yes`. Its test walks the
+  exact input set the operator ruled on, `yes` in every capitalisation passing
+  and every prefix or extension failing, so a rewrite that accepted `y` fails on
+  the specific input it got wrong rather than on a single representative case.
+  That is a test for a decision, not for an implementation.
 
 ### Phase 5: Types, traits and generics
 
@@ -534,6 +551,13 @@ private field is the smallest useful thing an `impl` block is for.
   `next_index`. Read `KeysetIndex::restoring` too: it is a deliberate escape
   hatch for `wh restore`, and it is documented with the reason it has to exist.
   That is what a justified hole in a wall looks like.
+  Worked example three, the strongest of the set: `wh_proto::socd::Pairing`, two
+  keys and a winner, private fields, and a constructor that rejects a pair of
+  the same key or a winner outside the pair (`PairError`). Its module doc says
+  why the type exists at all: the board rewrites replies per queried key, so one
+  setting has two spellings on the wire, and only a model with no raw wire byte
+  in it can compare them. The invariant is not guarding against bad input so
+  much as erasing a representation difference the hardware itself creates.
   Coming from Go: the instinct is familiar, since Go has unexported fields and
   defined types. It breaks in one place, and the break is the point. Go always
   gives you the zero value, so `ProfileNumber{}` or `var p ProfileNumber` is
@@ -551,6 +575,14 @@ private field is the smallest useful thing an `impl` block is for.
   derive traits, which Go has no equivalent of. Worked examples:
   `pub trait Transport` in `wh_device::transport`, and the derive list on `Um`,
   which is `Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord`.
+  One more thing a derive cannot do: be wrong on purpose.
+  `wh_proto::socd::Pairing` implements `PartialEq` by hand, ordering the two
+  keys before comparing, because a pairing is unordered and the derived
+  field-by-field equality would call the same setting two different things
+  depending on which order the keys arrived in. Deriving is the default; this is
+  what earning an exception looks like. Compare with Go, where `==` on a struct
+  is always field-by-field and the alternative is an `.Equal` method nobody is
+  forced to call.
 - **U18 Generics versus dyn.** In Go every interface value is dynamically
   dispatched. In Rust the default is generics, monomorphised at compile time,
   and `dyn Trait` is the opt-in Go-shaped alternative. Worked examples:
@@ -633,6 +665,13 @@ while never once performing a write on the device.
   `0xFFA0` and `USAGE` of `0x01`. That page number is in the vendor-defined
   range, which is exactly why the configurator can talk to the board without the
   operating system treating the traffic as keystrokes.
+  The protocol above that channel is now written up in `docs/protocol.md` in
+  `keyboard-cli`: framing, the command table, layout ids, and each measured
+  feature. It is the map for this whole phase. Skip its Framing, Checksum and
+  Replies sections until U10 is done if reading this early, and note the two
+  sections that spell out what is still unknown, `Open items` and the firmware
+  pin. A protocol document that lists its own open questions is the standard
+  Phase 7 asks capture write-ups to meet.
 - **U25 The two things called a shim.** They are unrelated and the shared name
   causes real confusion.
   1. A **platform** shim: `bin/wh`, three lines of bash that exec a Windows
@@ -698,11 +737,14 @@ while never once performing a write on the device.
   `Session::roundtrip_many`, and out through `Transport::send`. Three things to
   take from it, all of them Rust design decisions rather than protocol facts:
   1. **Read before write.** `rt_records` reads each key's current MODE so that
-     it can preserve the `advanced` nibble, the `high` byte and the
-     `RtContinuous` variant. Writing a whole value when you only own part of it
-     is silent data loss, and it happens on every single tweak until someone
-     notices. The doc comment on that function argues the case at length and is
-     a strong critique target.
+     a sensitivity-only change preserves the `RtContinuous` variant instead of
+     silently collapsing it. Writing a whole value when you only own part of it
+     is silent data loss, and it happens on every tweak until someone notices.
+     The doc comment once argued this at length and has since been cut to four
+     lines in a comment diet, which is itself worth a thought at critique time:
+     the behaviour is now pinned by tests rather than prose, and the exact
+     command this unit traces appears verbatim in a clap parse test in
+     `wh_cli::cli`.
   2. **Building is separate from sending.** `rt_records` returns
      `Vec<KeyRecord>` and sends nothing at all. That split is the only reason a
      dry run is possible. It is the same instinct as returning a value instead
@@ -813,6 +855,15 @@ that repo becomes a live review exercise with no authoring effort. That is no
 longer theoretical: the keyset work alone is a large, self-contained, well
 documented diff sitting there waiting to be reviewed.
 
+The second verification pass, 2026-09-06, gives a cleaner read on the drift
+rate. Roughly 190 further commits landed in three days: a complete SOCD feature
+mirroring the three-crate split, a typed confirmation guard for whole-board
+writes, `wh set ap --base`, `wh set mm`, restore refusals, a 2026-09-05 capture
+sitting, and four more shipped versions, ending at 0.5.0-alpha. Zero cited
+symbols broke. The one drift was descriptive, a doc comment U29 praised for its
+length being cut short in a comment diet. Citing by crate and symbol continues
+to hold; citing prose qualities like "argues at length" is what ages.
+
 ## 11. Resumability
 
 The re-entry ritual, documented at the top of `GUIDE.md`:
@@ -852,15 +903,26 @@ not that you finished.
    is now gone from the tree entirely. Those two units survive because they cite
    it as a decision to read in `git log`, not as a symbol expected on disk.
    Nothing else broke across roughly 160 commits.
-8. **Four units now depend on code younger than the guide.** U16, U20, U27 and
-   U32 cite the keyset layer, the serde bridge, the keyset dumps and the release
-   script, all of which arrived in the last two days and none of which has
-   reached v0.1. They are the likeliest to drift next.
-   `scripts/check-pointers.sh` is still the mitigation.
-9. **The captures now come in two shapes.** The wire captures and the state dumps
-   are used by different units for different purposes, and only the wire set has
-   a golden test pinning it. Losing `2026-08-29-keysets` would cost U27 its
-   exercise with nothing in the repository noticing.
+8. **Several units depend on code younger than the guide.** U15, U16, U17, U20,
+   U27 and U32 cite the keyset layer, the SOCD module, the confirm guard, the
+   serde bridge, the keyset dumps and the release script, none of which has
+   reached a stable release. They are the likeliest to drift next.
+   `scripts/check-pointers.sh` is still the mitigation, with one requirement
+   learned on 2026-09-06: a pointer that names a file must be checked as a path
+   on disk, not grepped for as content. The grep form reported the release
+   script missing while it sat exactly where it always was, a false alarm this
+   time, and the same bug would report a deleted brief target as present if its
+   name appeared in prose somewhere.
+9. **The capture backup convention has already slipped.** `~/wh-captures` holds
+   the 2026-08-28 wire captures and the 2026-08-29 keyset dumps. Everything
+   captured since, roughly thirty files spanning wire keyset scenarios, SOCD,
+   lighting, safety zone, analog output and the profile export envelope, exists
+   only in the gitignored working copy at `keyboard-cli/captures`. A deleted
+   working copy loses them with nothing anywhere noticing, and retaking them
+   means another hardware session. Phase 7 currently cites only the backed-up
+   two, and should keep doing so until the newer families reach `~/wh-captures`.
+   Fixing the backup is a `keyboard-cli` decision, not this repo's, but this
+   guide is the thing that breaks quietly if it never happens.
 
 ## 13. Out of scope
 
