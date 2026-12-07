@@ -22,3 +22,4 @@ members = ["units/*"]
 [workspace.package]
 edition = "2021"
 publish = false
+overflow_checks = true

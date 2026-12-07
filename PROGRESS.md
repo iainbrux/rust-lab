@@ -8,7 +8,7 @@ weeks, that is the only genuinely useful information on the page.
 
 | Unit | Title | Status | Completed | Note |
 |---|---|---|---|---|
-| U00 | Sandbox and toolchain | not started | | |
+| U00 | Sandbox and toolchain | started | | |
 | U01 | The syntax Go does not have | not started | | |
 | U02 | Ownership, moves and Copy | not started | | |
 | U03 | Box and the heap | not started | | |
