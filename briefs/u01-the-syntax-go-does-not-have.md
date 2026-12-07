@@ -14,16 +14,20 @@ U00. You need a sandbox you can paste a two-line snippet into and compile.
 ## 2. Coming from Go
 
 Nothing in this unit transfers. Go has no macros, no attributes, no `?`, no
-`impl` blocks and no `match`. That is the whole reason the unit exists: five
-pieces of punctuation stand between you and reading any file in
+`impl` blocks, no `match` and no `if let`. That is the whole reason the unit
+exists: six pieces of syntax stand between you and reading any file in
 `keyboard-cli`, and none of them are guessable from Go.
 
 Two of them will actively mislead you:
 
 - `!` is three unrelated things, and only one of them is the boolean NOT you
   already know.
-- `impl` looks like it might be Go's `implements`. It is not. It is where
-  methods live, which in Go is the receiver on the function itself.
+- `impl` comes in two forms, and only one of them is Go's `implements`.
+  `impl Um { ... }` is where a type's own methods live, which in Go is the
+  receiver on each function. `impl Transport for ReplayTransport { ... }` says
+  a type implements a trait, which is the nearest thing Rust has to an
+  interface. Go infers that second one; Rust makes you write it. This unit
+  reads only the first form. U17 is the second.
 
 ## 3. Concept
 

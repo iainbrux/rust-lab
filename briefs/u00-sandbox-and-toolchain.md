@@ -1,6 +1,6 @@
 # U00 Sandbox and toolchain
 
-<!-- pointers: wh-proto, wh-device, wh-config, wh-cli, edition.workspace, cfg(windows), hidapi, thiserror -->
+<!-- pointers: wh-proto, wh-device, wh-config, wh-cli, wh-tui, edition.workspace, cfg(windows), hidapi, thiserror -->
 
 Phase 0. The aim is a working sandbox and a feel for the shape of a Cargo
 workspace. No Rust language content, and no reading of any `.rs` file.
@@ -15,19 +15,26 @@ The tooling maps over almost one for one:
 
 | Go | Rust | Note |
 |---|---|---|
-| `go.mod` | `Cargo.toml` | Same job, per crate rather than per module |
+| `go.mod` | `Cargo.toml` | Same job, per package rather than per module |
 | `go.sum` | `Cargo.lock` | One per workspace, not one per crate |
 | `go build ./...` | `cargo build` | |
 | `go test ./...` | `cargo test` | |
 | `go vet` | `cargo clippy` | Clippy is far more opinionated than vet |
-| `gofmt` | `cargo fmt` | Both non-negotiable, both unconfigurable in practice |
+| `gofmt` | `cargo fmt` | Both non-negotiable. `cargo fmt` can be configured with a `rustfmt.toml`, but most projects, `keyboard-cli` included, keep the defaults |
 
 The one thing that does not map is the unit of organisation. In Go a package is
-a directory inside a module, and a module is the thing with a `go.mod`. In Rust
-a **crate** is the compilation unit and has its own `Cargo.toml`, and a
-**workspace** is a set of crates that share one `Cargo.lock` and one `target/`.
-So `keyboard-cli` having four `Cargo.toml` files under `crates/` is not four Go
-modules. It is closer to one Go module with four packages, except each one
+a directory inside a module, and a module is the thing with a `go.mod`. Rust
+has three words where Go has two:
+
+- A **crate** is the compilation unit: one library, or one binary.
+- A **package** is the thing with a `Cargo.toml`. It holds at most one library
+  crate and any number of binary crates. Most packages hold exactly one crate,
+  which is why people say "crate" for both.
+- A **workspace** is a set of packages that share one `Cargo.lock` and one
+  `target/`.
+
+So `keyboard-cli` having five `Cargo.toml` files under `crates/` is not five Go
+modules. It is closer to one Go module with five packages, except each one
 compiles separately and declares its own dependencies.
 
 That last part is the interesting bit, and it is what the worked example is for.
@@ -40,8 +47,16 @@ The Rust Programming Language, the "Getting Started" chapter for `cargo new`,
 title.
 
 What to watch for: a crate declaring its own dependencies means you can tell
-what a crate is allowed to do by reading eight lines of TOML. That is a design
-tool, not just bookkeeping, and section 4 is one repo using it deliberately.
+which outside libraries it can reach by reading eight lines of TOML. That is a
+design tool, not just bookkeeping, and section 4 is one repo using it
+deliberately.
+
+Be precise about what the manifest cannot tell you. The standard library comes
+with every crate and needs no dependency line, and it includes file access
+(`std::fs`), networking (`std::net`) and threads. So a manifest rules out
+third-party capabilities, such as talking to USB through `hidapi`, but it says
+nothing about whether the code opens a file. Only reading the code tells you
+that.
 
 ## 4. Worked example
 
@@ -56,11 +71,13 @@ in that directory.
 
 Four things worth noticing, in order of how much they will pay off later:
 
-1. **`wh-proto` has exactly one real dependency, `thiserror`.** No serde, no
-   hidapi, no filesystem, no I/O of any kind. `serde_json` appears only under
-   `[dev-dependencies]`, so tests can use it and the shipped crate cannot. That
-   single decision is what makes the entire protocol stack testable with no
-   keyboard attached, which you will see for yourself in U19.
+1. **`wh-proto` has exactly one real dependency, `thiserror`.** No serde and no
+   hidapi, so it cannot serialise anything or touch USB. `serde_json` appears
+   only under `[dev-dependencies]`, so tests can use it and the shipped crate
+   cannot. The crate also does no file or other I/O, but that is a choice
+   visible only in its code, not something the manifest enforces (see section
+   3). Together those decisions are what make the entire protocol stack
+   testable with no keyboard attached, which you will see for yourself in U19.
 2. **`wh-device` declares `hidapi` under
    `[target.'cfg(windows)'.dependencies]`.** A dependency that only exists on
    one platform. The keyboard is on the Windows host and WSL cannot see USB, so
@@ -70,8 +87,11 @@ Four things worth noticing, in order of how much they will pay off later:
    value from the workspace root so it is stated once. The second is a guard
    against an accidental `cargo publish`.
 4. **`wh-proto` does not use `license.workspace`, and every other crate does.**
-   There is a four-line comment saying why. Read it. A manifest that explains its
-   own exception is doing something most manifests do not.
+   There is a three-line comment saying why. Read it. A manifest that explains
+   its own exception is doing something most manifests do not. Then notice that
+   it says "alone among the four" while the workspace root now lists five
+   members. `wh-tui` arrived later and nobody updated the comment. Prose drifts
+   when code moves, and it is worth spotting.
 
 ## 5. Exercise
 
@@ -109,7 +129,7 @@ Answer without looking:
 
 1. What does a Cargo workspace share between its members, and what does each
    member keep to itself?
-2. Why can you tell, from `wh-proto/Cargo.toml` alone, that no function in that
-   crate opens a file?
+2. What can you tell about `wh-proto` from its `Cargo.toml` alone, and why can
+   you not tell from it whether any function in that crate opens a file?
 3. What is the difference between `cargo test` failing and `cargo clippy`
    complaining, and why does this project treat them the same?

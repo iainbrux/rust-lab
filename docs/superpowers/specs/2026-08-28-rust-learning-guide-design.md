@@ -2,7 +2,7 @@
 
 Date: 2026-08-28
 Status: draft, awaiting review
-Revision: 8, re-verified against keyboard-cli at 0.5.0-alpha, SOCD material added
+Revision: 9, re-verified against keyboard-cli at 0.5.1-alpha, U00 manifest claim corrected
 
 ## 1. Goal
 
@@ -345,6 +345,14 @@ down, and U29 now says so. The pass also picked up new material worth citing:
 `docs/protocol.md` (U10, U24), `wh_cli::confirm` (U15) and `wh_proto::socd`
 (U16, U17).
 
+A third pass on 2026-12-07, with that repo at 0.5.1-alpha on `main` after 144
+more commits, again broke no pointer. Two counts drifted: the workspace now has
+five crates, since `wh-tui` was added, and `wh_device::ops` has sixteen
+`<T: Transport>` functions rather than roughly ten. The same pass also found an
+error in the guide itself. U00 claimed a manifest proves a crate does no I/O.
+It cannot, because the standard library brings file and network access with no
+dependency line. U00 and U14 now say what a manifest does and does not prove.
+
 The shape follows from section 2 and from one rule: no unit may need a concept a
 later unit teaches. Ownership comes first, being the one large idea Go does not
 have. Errors come second, ahead of lifetimes, because nearly every signature
@@ -501,12 +509,15 @@ studying are tests for code you have already written a version of yourself.
   Worked example: the nested `pub mod cmd`, `pub mod layout` and `pub mod order`
   inside `wh_proto::cmds`.
 - **U14 Workspaces and crate boundaries.** Revisits, rather than introduces, the
-  observation U00 made from the manifests: `wh-proto` has one dependency and no
-  I/O at all. U00 noticed it. This unit is where the reasoning is earned, because
-  by now Iain has written code that had to sit on one side of that line. Worked
-  example: the four crate split, and specifically what would have to change to
-  put a single file read inside `wh-proto`. That decision is what makes the
-  replay testing in U19 possible.
+  observation U00 made from the manifests: `wh-proto` has one dependency, and
+  its code does no I/O at all. U00 noticed it. This unit is where the reasoning
+  is earned, because by now Iain has written code that had to sit on one side of
+  that line. Worked example: the five crate split, and specifically what would
+  have to change to put a single file read inside `wh-proto`. The honest answer
+  is that nothing in its `Cargo.toml` would, because `std::fs` needs no
+  dependency. The manifest enforces the third-party half of the boundary and
+  only discipline enforces the rest. That decision is what makes the replay
+  testing in U19 possible.
 - **U15 Tests, and what a good test is.** Worked examples: `#[cfg(test)] mod
   tests` inside `frame.rs`, which is a Go programmer's first surprise since tests
   live in the same file rather than a `_test.go` sibling, against the integration
@@ -584,7 +595,7 @@ private field is the smallest useful thing an `impl` block is for.
 - **U18 Generics versus dyn.** In Go every interface value is dynamically
   dispatched. In Rust the default is generics, monomorphised at compile time,
   and `dyn Trait` is the opt-in Go-shaped alternative. Worked examples:
-  `Session<T: Transport>` and the roughly ten `<T: Transport>` functions in
+  `Session<T: Transport>` and the sixteen or so `<T: Transport>` functions in
   `wh_device::ops`, against `impl Transport for Box<dyn Transport>`. That impl
   carries a doc comment explaining exactly why both exist in one codebase, which
   is rare and worth reading closely.
@@ -636,10 +647,16 @@ examples must be written into the briefs themselves.
 - **U21 Shared ownership: Rc and Arc.** Why a garbage collector's job becomes a
   type when there is no collector.
 - **U22 Interior mutability: Cell and RefCell.** Mutation through a shared
-  reference, and why the borrow rules move from compile time to run time.
+  reference. The two types do it differently. `Cell` never hands out a
+  reference to what it holds: it copies or swaps the whole value in and out, so
+  there is nothing for the borrow rules to check. `RefCell` does hand out
+  references, and it is the one where the borrow rules move from compile time
+  to run time, panicking on a second mutable borrow instead of refusing to
+  compile.
 - **U23 Concurrency: threads, Send and Sync.** Against goroutines and channels.
   Included because Go fluency guarantees this question gets asked, and because
-  `Send` and `Sync` are the payoff for everything in Phases 1 and 2. Optional in
+  `Send` and `Sync` are the payoff for everything in Phases 1 and 3, ownership
+  and lifetimes. Optional in
   the sense that it can be deferred, not skipped.
 
 ### Phase 7: How the bytes reach the hardware
