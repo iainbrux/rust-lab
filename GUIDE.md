@@ -45,9 +45,9 @@ nowhere. The full versions are in `CLAUDE.md`.
 
 ### Phase 1: Ownership, moves and references
 
-- **U02** Ownership, moves and Copy
-- **U03** Box and the heap
-- **U04** `&T` versus `&mut T`
+- **U02** Ownership, moves and Copy  <-- brief written
+- **U03** Box and the heap  <-- brief written
+- **U04** `&T` versus `&mut T`  <-- brief written
 
 ### Phase 2: Errors
 
