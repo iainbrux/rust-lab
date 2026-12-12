@@ -8,8 +8,8 @@ weeks, that is the only genuinely useful information on the page.
 
 | Unit | Title | Status | Completed | Note |
 |---|---|---|---|---|
-| U00 | Sandbox and toolchain | started | | |
-| U01 | The syntax Go does not have | not started | | |
+| U00 | Sandbox and toolchain | done | 2026-12-08 | Manifest read and critique done on the other laptop, not pushed yet. A `members` glob that matches nothing is read as a literal path. `#[cfg(test)]` removes `mod tests` from the plain lib build, so a private fn only tests call is dead code there. Integer overflow panics in debug and wraps in release; pinned with `[profile.release] overflow-checks = true`, which only works in the root manifest. Plain `cargo clippy` skips tests: use `--all-targets`. |
+| U01 | The syntax Go does not have | in progress | | |
 | U02 | Ownership, moves and Copy | not started | | |
 | U03 | Box and the heap | not started | | |
 | U04 | `&T` versus `&mut T` | not started | | |
