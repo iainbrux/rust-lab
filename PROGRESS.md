@@ -9,7 +9,7 @@ weeks, that is the only genuinely useful information on the page.
 | Unit | Title | Status | Completed | Note |
 |---|---|---|---|---|
 | U00 | Sandbox and toolchain | done | 2026-12-08 | Manifest read and critique done on the other laptop, not pushed yet. A `members` glob that matches nothing is read as a literal path. `#[cfg(test)]` removes `mod tests` from the plain lib build, so a private fn only tests call is dead code there. Integer overflow panics in debug and wraps in release; pinned with `[profile.release] overflow-checks = true`, which only works in the root manifest. Plain `cargo clippy` skips tests: use `--all-targets`. |
-| U01 | The syntax Go does not have | in progress | | |
+| U01 | The syntax Go does not have | done | 2026-12-12 | Self-check passed with one hint and one correction. Forgot the never type: `unreachable!` has type `!`, which is why it fits any match arm. `#[derive(Debug)]` is the compiler's work; `#[error]` is thiserror's derive reading its own attribute to generate `Display`. In `select.rs`, `vec![]` inside an `if` is the block's value, not a `return`. Still shaky until U02/U09: `*u` on line 120 (u is `&u8` because the loop is over `&self.items`) versus plain `u` on line 145 (an owned `u8`). Closures (`\|u: &u8\|`) noted, not yet covered. |
 | U02 | Ownership, moves and Copy | not started | | |
 | U03 | Box and the heap | not started | | |
 | U04 | `&T` versus `&mut T` | not started | | |
