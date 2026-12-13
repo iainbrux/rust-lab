@@ -38,7 +38,10 @@ there are two kinds of address.
 
 The Rust Programming Language, the "Understanding Ownership" chapter, section
 "References and Borrowing". "The Slice Type", the section after it, is worth
-reading too, since the exercise uses slices.
+reading too, since the exercise uses slices. Then the "Common Collections"
+chapter, section "Storing Lists of Values with Vectors", and stop there: the
+exercise is built on a `Vec`, and that section also shows a loop that changes
+each element.
 
 Making a reference is called **borrowing**. The owner still owns the value. The
 borrower has to be finished before the owner moves or drops it.
@@ -70,6 +73,60 @@ E0502 is "someone has the address and you asked for the keys". E0499 is "the
 keys are already out". E0596 is "there are no keys to this one": the variable
 was not declared `mut`. ("Immutable" in these messages means shared, read
 only.)
+
+### New tools the exercise needs
+
+None of these has come up in an earlier unit. Each is small, and each is
+something the exercise cannot be done without.
+
+**`Vec`.** A growable list that owns its elements on the heap. `Vec::new()`
+makes an empty one, `vec![1, 2, 3]` makes one with values in it, `.push(x)`
+adds to the back, `.len()` counts, and `v[0]` is the first element. The
+Book section above covers all of it.
+
+**Slices from a `Vec` or an array.** A slice, `&[T]`, is an address plus a
+length: a view onto elements that live somewhere else. You do not have to
+build one by hand. A `&Vec<u16>` or a `&[u16; 3]` is accepted wherever a
+`&[u16]` is wanted, and the same goes for the `&mut` kinds.
+
+    let v = vec![1u16, 2, 3];
+    let whole: &[u16] = &v;        // all of it
+    let part: &[u16] = &v[1..];    // [2, 3]
+    let lit: &[u16] = &[4, 5];     // straight from an array literal, handy in tests
+
+**Looping over a slice.** What the loop variable is depends on what you loop
+over. Over `&v` (or a `&[T]`), each element arrives as a `&T`: you can read it,
+and `*x` gives you the value. Over `&mut v` (or a `&mut [T]`), each arrives as
+a `&mut T`, and assigning through it with `*x = ...` changes the element in
+place. `.iter()` and `.iter_mut()` are the same two loops spelled as method
+calls.
+
+    let mut w = vec![1, 2, 3];
+    for x in &mut w { *x *= 10; }  // w is now [10, 20, 30]
+
+**Widening a number.** Rust never converts between integer types for you, not
+even from a smaller type to a larger one. Ask for it:
+
+    let small: u16 = 300;
+    let wide = u32::from(small);   // or: small as u32
+
+Both work here. The difference: `u32::from` only exists where the conversion
+can never lose anything, while `as` also converts downwards and silently
+drops the bits that do not fit. Prefer `from` when it is available.
+
+**Taking a value out of something you only borrow.** *New, and needed in
+step 5. Try step 5 first, and come back here once you have read the error.*
+You cannot move a value out through a reference: that is E0507, as in U02 and
+U03. With a `&mut`, though, you can swap something else in at the same moment,
+so the borrowed place is never left empty. `std::mem::take` does exactly
+that, putting the type's empty value in and handing you what was there:
+
+    let mut names = vec![String::from("a"), String::from("b")];
+    let r = &mut names;
+    let old = std::mem::take(r);   // `old` owns both strings; `names` is now empty
+
+`std::mem::replace(r, something)` is the same idea when you want to choose
+what goes in.
 
 ## 4. Worked example
 
@@ -165,7 +222,10 @@ the workspace.
 4. **`push`.** It adds one `u16` to the back of the queue.
 
 5. **`take_all`.** It returns everything waiting, oldest first, as a
-   `Vec<u16>`, and leaves the inbox empty.
+   `Vec<u16>`, and leaves the inbox empty. Expect the first attempt to fail
+   with E0507. Read it, then see "Taking a value out of something you only
+   borrow" in section 3. Copying the queue and then clearing it also passes
+   the tests, but it does the work twice.
 
    Steps 2 to 5 together, run in this order on one inbox:
 
@@ -190,7 +250,7 @@ the workspace.
 
    The second row is the trap. 131070 does not fit in a `u16`, and U00 showed
    what a debug build does on overflow. Each element has to become a `u32`
-   before it is added.
+   before it is added ("Widening a number" in section 3).
 
 7. **`clamp_all`.** A free function. It takes a slice of `u16` and a maximum
    (a `u16`). Every element above the maximum is lowered to the maximum, in
@@ -203,7 +263,8 @@ the workspace.
    | empty | 10 | empty (and no panic) |
 
    An element equal to the maximum is left alone: see the last 100 in row
-   one.
+   one. Changing elements as you loop over them is in "Looping over a slice"
+   in section 3.
 
 8. **Tests.** At least one test per row below.
 
@@ -261,9 +322,13 @@ the workspace.
 10. **Clean.** `cargo test`, `cargo clippy --all-targets` and `cargo fmt
     --check` all pass at the root.
 
-Clippy will have an opinion about a `new` that takes no arguments. Read the
-lint. Its suggested fix uses syntax from U17, but something you already know
-from U01 satisfies it too.
+Clippy will have an opinion about a `new` that takes no arguments (the lint
+is `new_without_default`). It wants `Inbox` to implement `Default`, a standard
+trait that means "this type has an obvious empty value". Read the lint. Its
+suggested fix writes that implementation out by hand, in syntax from U17.
+`#[derive(...)]`, which you know from U01, can write it for you instead: a
+derived `Default` fills each field with that field's own default, and for a
+`Vec` that is an empty one.
 
 ## 6. Compare and critique
 
