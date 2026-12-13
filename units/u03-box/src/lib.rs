@@ -58,13 +58,4 @@ mod tests {
         assert_eq!(size_of::<Box<[u8; 4096]>>(), size_of::<usize>());
         assert_eq!(size_of::<[u8; 4096]>(), 4096)
     }
-
-    #[test]
-    fn experiment() {
-        let f = Fault::Busy;
-        let w = f.wrap(3);
-        
-        assert_eq!(f.wrap(4), 4);
-        assert_eq!(w.depth(), 3)
-    }
 }

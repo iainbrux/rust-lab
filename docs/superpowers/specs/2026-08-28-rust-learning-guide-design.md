@@ -329,7 +329,15 @@ what makes cold restarts work.
    translate rather than removing confusion (U03, 2026-12-13). The Go
    reasoning elsewhere in this spec remains as design rationale only.
 3. **Concept.** A pointer to the Rust Book chapter, plus two or three sentences
-   on what to watch for.
+   on what to watch for. Before a brief goes in, check every exercise,
+   critique and self-check question for ideas it depends on that no earlier
+   unit, and nothing in this Concept section, has taught. Each one is either
+   taught here, briefly and in Rust's own terms, or flagged in the question
+   itself as new, with a pointer to where it is explained. Never assume it.
+   U03's critique question 3 asked why `size_of::<Fault>()` was 24 and
+   depended on the enum tag (discriminant) and alignment padding, which
+   nothing had covered; Iain needed several rounds of help to reach the
+   answer (U03, 2026-12-13).
 4. **Worked example.** A crate and symbol in `keyboard-cli` to go and read, with
    a note on what makes it a good example.
 5. **Exercise.** The mirror problem, stated as requirements. Every step that
