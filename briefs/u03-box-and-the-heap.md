@@ -161,11 +161,43 @@ line in `Session::roundtrip_many`, and answer in `docs/critiques/u03.md`:
 
 ## 7. Self-check
 
-Answer without looking:
+Answer without looking. Each question is about the snippet above it.
 
-1. Why does a type that contains itself need a `Box`, and why does a box fix
-   it?
-2. When is the heap memory behind a `Box` freed? Compare with what Go does for
-   a `*Node`.
-3. `let mine = *x;` for a type that is not `Copy`: what happens when `x` is a
-   reference, what happens when `x` is a `Box`, and why are they different?
+1. Given:
+
+       enum Fault {
+           Timeout,
+           Step { index: usize, source: Fault },
+       }
+
+   (a) What error code does the compiler give?
+   (b) The compiler needs a fixed size for `Fault`. Try to write it out: the
+   size of `Step` is the size of a `usize` plus the size of a ____. Why does
+   that sum never finish?
+   (c) Change the field to `source: Box<Fault>`. How big is that field now,
+   whatever `Fault` turns out to contain?
+
+2. Given:
+
+       fn make() {
+           let b = Box::new([0u8; 4096]);
+           let c = b;
+       }                     // point 1
+
+   (a) After the second line, which variable owns the 4096 bytes?
+   (b) At point 1, how many times are those bytes freed, and through which
+   variable?
+   (c) In Go, `p := &[4096]byte{}` also puts them on the heap. When are they
+   freed there, and who decides?
+
+3. Given:
+
+       let s = Label(String::from("hi"));
+       let r = &s;
+       let bx = Box::new(Label(String::from("yo")));
+       let m1 = *r;          // line 4
+       let m2 = *bx;         // line 5
+
+   (a) One of lines 4 and 5 compiles and one gives E0507. Which is which?
+   (b) What does `bx` have that `r` does not?
+   (c) After line 5, can you still use `bx`?

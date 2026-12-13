@@ -185,8 +185,9 @@ edition from the workspace as you did in U00.
    how many characters it holds.
 6. Tests, at least these:
    - a `Ticks` is still usable after `halved` has been called on it;
-   - a `Ticks` read through a reference with `*` gives a value equal to the
-     original, and the original is still usable;
+   - take a reference to a `Ticks`, follow it with `*` into a new variable,
+     check the new value equals the original, and then use the original again
+     (the `Copy` twin of the third experiment below);
    - a `Label` passed to `char_count` gives the right count;
    - cloning a `Label`, passing the original to `char_count`, and then using
      the clone, all works;
@@ -225,11 +226,53 @@ Put your `Ticks` and `Label` next to `Um` in
 
 ## 7. Self-check
 
-Answer without looking:
+Answer without looking. Each question is about the snippet above it.
 
-1. After `let b = a;`, when can you still use `a`, and what decides it?
-2. Why can a struct holding a `String` be `Clone` but never `Copy`?
-3. `let mine = *addr;` compiles for one kind of type and gives E0507 for
-   another. Which is which, and what would go wrong if the second case were
-   allowed?
-4. When is a value's memory freed in Rust, and who decides?
+1. Two versions of the same three lines:
+
+       let a = String::from("hi");      let a: u16 = 5;
+       let b = a;                       let b = a;
+       println!("{a}");                 println!("{a}");
+
+   (a) Which version compiles, and which is rejected, with which error code?
+   (b) What is it about the type that makes the difference?
+
+2. Given:
+
+       struct Label(String);
+       let a = Label(String::from("hi"));
+
+   `a` holds a pointer to the bytes `"hi"` on the heap. Imagine `Label` were
+   allowed to be `Copy`, so `let b = a;` copied `a`'s bytes into `b` and left
+   both usable.
+   (a) What do `a` and `b` each point at now?
+   (b) At the end of the scope both are dropped. What happens to the `"hi"`
+   bytes?
+   (c) `let b = a.clone();` is allowed. What does `.clone()` do differently
+   that avoids the problem in (b)?
+
+3. Two snippets:
+
+       // A                              // B
+       let n: u16 = 5;                    let s = Label(String::from("hi"));
+       let addr = &n;                     let addr = &s;
+       let mine = *addr;                  let mine = *addr;
+
+   (a) Which one compiles, and which gives E0507?
+   (b) Both go through a reference, so that is not the difference. What does
+   `u16` have that `Label` does not?
+   (c) If B were allowed, how many owners would the `"hi"` bytes have?
+
+4. Given:
+
+       fn f() {
+           let x = String::from("hi");
+           if true {
+               let y = String::from("yo");
+           }                 // point 1
+           println!("{x}");
+       }                     // point 2
+
+   (a) At which point is `y`'s heap memory freed?
+   (b) At which point is `x`'s?
+   (c) Is that worked out while the program runs, or when it is compiled?

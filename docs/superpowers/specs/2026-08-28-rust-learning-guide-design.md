@@ -331,8 +331,12 @@ what makes cold restarts work.
 5. **Exercise.** The mirror problem, stated as requirements only. No code shown.
 6. **Compare and critique.** Which file to diff against and what to look for.
    Output goes in `docs/critiques/`.
-7. **Self-check.** Two or three "you should be able to explain X without
-   looking" questions.
+7. **Self-check.** Three to five questions, each anchored to a short code
+   snippet with a specific thing to answer: which line fails, which error
+   code, which compiles, what happens at a marked point. Never an open
+   "explain X" prompt. Iain found the open form too vague to know what level of
+   answer was wanted (U02, 2026-12-13). Every snippet is compiled, or its
+   error reproduced, before it goes in.
 
 ## 9. Curriculum
 

@@ -218,13 +218,61 @@ Put your `Inbox` next to `Session` in
 
 ## 7. Self-check
 
-Answer without looking:
+Answer without looking. Each question is about the snippet above it.
 
-1. State the borrowing rule in one sentence, then say which half E0502 breaks
-   and which half E0499 breaks.
-2. What is the difference between `let mut x`, `&mut x` and `x: &mut T` in a
-   parameter list?
-3. From the signature `fn f(a: &Inbox, b: &mut Inbox)` alone, what do you know
-   about what `f` can and cannot do to each argument?
-4. Why does keeping `&v[0]` across `v.push(4)` have to be an error? What is the
-   Go bug it rules out?
+1. Given:
+
+       let mut v = vec![1, 2, 3];
+       let first = &v[0];
+       let second = &v[1];
+       v.push(4);
+       println!("{first} {second}");
+
+   (a) Which line does the compiler reject, and with which error code?
+   (b) In address-and-keys terms: who holds the address, and who is asking
+   for the keys?
+   (c) Swap the last two lines. Why does it compile now?
+
+2. Given:
+
+       let mut n = 0;
+       let a = &mut n;
+       let b = &mut n;
+       *a += 1;
+       *b += 1;
+
+   (a) Which error code?
+   (b) Which half of "any number of addresses, or exactly one set of keys" is
+   broken here, and which half did question 1 break?
+
+3. Given:
+
+       let mut x = 5;                    // line 1
+       let r = &mut x;                   // line 2
+       fn bump(y: &mut i32) { *y += 1 }  // line 3
+
+   (a) For each of the three `mut`s, say in a few words what it allows.
+   (b) Delete the `mut` on line 1. What happens to line 2, and with which
+   error code?
+
+4. Using your own `Inbox`, and the signature
+
+       fn f(a: &Inbox, b: &mut Inbox)
+
+   say true or false for each, from the signature alone:
+   (a) `f` can call `a.push(1)`.
+   (b) `f` can call `b.take_all()`.
+   (c) `f` can call `a.queued()`.
+   (d) While `f` runs, the caller can read `b` through some other reference.
+
+5. This Go compiles:
+
+       s := []int{1, 2, 3}
+       first := &s[0]
+       s = append(s, 4)
+       *first = 99
+       fmt.Println(s[0])
+
+   (a) What does it print, and why? (Think about the slice's capacity.)
+   (b) Which line of the Rust in question 1 is the compiler refusing, to stop
+   this happening?
