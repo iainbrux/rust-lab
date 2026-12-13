@@ -2,7 +2,7 @@
 
 <!-- pointers: roundtrip, Transport, send, recv, ReplayTransport, finished, pending_events, queued_events -->
 
-Phase 1. Go has one pointer type. Rust has two kinds of reference: `&T`, shared
+Phase 1. Rust has two kinds of reference: `&T`, shared
 and read only, and `&mut T`, exclusive and writable. At any moment a value can
 have many shared references or one exclusive reference, never both. That rule
 is most of what people mean by "the borrow checker".
@@ -13,33 +13,23 @@ U02, because a reference is the way to use a value without taking ownership of
 it, and that only means something once moves do. U03 is not needed for the
 concept, but its exercise is where you first wrote `&self`.
 
-## 2. Coming from Go
+## 2. What trips people up
 
-What transfers: `&x` takes the address and `*p` follows it. A method with a
-pointer receiver, `func (s *Session) Roundtrip(...)`, is the same idea as a
-Rust method taking `&self` or `&mut self`.
+`&x` takes the address and `*r` follows it, as in U02. What is new is that
+there are two kinds of address.
 
-What misleads:
-
-- **A Go pointer always lets you write.** If you hold a `*T` you can change the
-  `T`, and so can everyone else holding one. Rust makes you pick. `&T` lets you
-  look. `&mut T` lets you change, and while it exists nobody else can even
-  look.
-- **Go checks none of this.** Two goroutines writing through two copies of a
-  pointer is a data race you find at runtime, with the race detector if you are
-  lucky. The rule you would enforce by hand with a `sync.RWMutex` (many readers
-  or one writer) is the rule Rust enforces at compile time, for every
-  reference, with no lock.
-- **It matters even with one thread.** This Go compiles and is wrong:
-
-      first := &s[0]
-      s = append(s, 4)
-      *first = 99
-
-  If `append` had to grow the slice, `first` now points into the old backing
-  array and the write is silently lost. The Rust version of the same three
-  lines does not compile. That is the rule earning its keep with no
-  concurrency anywhere.
+- **Having the address does not mean you can write.** `&T` lets you look.
+  `&mut T` lets you change, and while it exists nobody else can even look. You
+  pick one every time, and the signature shows which.
+- **It is checked when you compile.** "Many readers or one writer" is normally
+  a rule you enforce by hand with a lock, and get wrong at runtime. Rust
+  enforces it at compile time, for every reference, with no lock and no cost
+  when the program runs.
+- **It matters even with one thread.** Pushing onto a `Vec` may have to move
+  its contents to a bigger allocation and free the old one. A reference to an
+  element taken before the push would then point at freed memory. That is why
+  a live reference into a `Vec` and a push to the same `Vec` cannot overlap.
+  Experiment A in section 5 shows the compiler stopping it.
 - **`mut` appears in two places and they are different.** `let mut x` says the
   variable may be changed. `&mut x` makes an exclusive reference to it. You
   need the first to be allowed the second.
@@ -48,7 +38,7 @@ What misleads:
 
 The Rust Programming Language, the "Understanding Ownership" chapter, section
 "References and Borrowing". "The Slice Type", the section after it, is worth
-reading too, since the exercise uses slices and they work as they do in Go.
+reading too, since the exercise uses slices.
 
 Making a reference is called **borrowing**. The owner still owns the value. The
 borrower has to be finished before the owner moves or drops it.
@@ -151,45 +141,125 @@ not drained".
 
 What makes these good examples: in every case you can tell from the signature
 alone, without reading a line of the body, whether calling the function can
-change the thing you pass it. Go cannot tell you that.
+change the thing you pass it.
 
 ## 5. Exercise
 
-Requirements only. Work it out from them.
+Requirements, each with examples of what it must do. The examples tell you
+what to build, not how. Choosing `&` or `&mut` for each parameter is the
+point of the unit, so the examples describe values before and after, never
+the call syntax.
 
 Start with `cargo new --lib units/u04-borrows`, inheriting the edition from
 the workspace.
 
-1. Define a struct `Inbox` holding a queue of `u16` values in a private field.
-2. A constructor `new` that returns an empty inbox.
-3. A method `queued` that returns how many values are waiting. It must not
-   need exclusive access.
-4. A method `push` that adds one value to the back.
-5. A method `take_all` that returns everything waiting, in order, as a
+1. **The struct.** Define `Inbox`, holding a queue of `u16` values in a
+   private field (no `pub` on the field). A `Vec<u16>` is fine.
+
+2. **`new`.** A constructor that takes no arguments and returns an empty
+   inbox.
+
+3. **`queued`.** It returns how many values are waiting, as a `usize`. It
+   must work when the caller holds only a shared reference to the inbox.
+
+4. **`push`.** It adds one `u16` to the back of the queue.
+
+5. **`take_all`.** It returns everything waiting, oldest first, as a
    `Vec<u16>`, and leaves the inbox empty.
-6. A free function `total` that takes a slice of `u16` it only reads and
-   returns the sum as a `u32`. Two values of `u16::MAX` must give the right
-   answer, not a panic. You saw in U00 what overflow does in a debug build.
-7. A free function `clamp_all` that takes a slice of `u16` and a maximum, and
-   lowers every element above the maximum down to it, in place. It returns
-   nothing.
-8. Tests, at least these:
-   - push twice, `queued` is 2, `take_all` returns both in order, `queued` is
-     then 0, and a second `take_all` returns nothing;
-   - `total` on an ordinary slice and on the `u16::MAX` case;
-   - `clamp_all` changes the elements above the maximum and leaves the rest;
-   - one test that takes two shared references to the same inbox and calls
-     `queued` through both.
-9. Four experiments. For each, write the lines, read the whole error, and
-   record the error code and what it is objecting to, in terms of addresses and
-   keys, in `docs/critiques/u04.md`. Then remove them.
-   - Keep a reference to the first element of a `Vec`, push to the `Vec`, then
-     use the reference. Then move the use above the push and see what changes.
-   - Take two `&mut` to the same variable and use both.
-   - Call `push` on an inbox bound with `let` and no `mut`.
-   - Change `clamp_all` to take `&[u16]` and leave the body alone.
-10. `cargo test`, `cargo clippy --all-targets` and `cargo fmt --check` all
-    clean at the root.
+
+   Steps 2 to 5 together, run in this order on one inbox:
+
+   | Step | Do | Result |
+   |---|---|---|
+   | 1 | make it with `new` | |
+   | 2 | ask `queued` | `0` |
+   | 3 | `push` 5, then `push` 9 | |
+   | 4 | ask `queued` | `2` |
+   | 5 | call `take_all` | `vec![5, 9]` (5 first, it went in first) |
+   | 6 | ask `queued` | `0` |
+   | 7 | call `take_all` again | an empty `Vec` |
+
+6. **`total`.** A free function (outside the `impl`). It takes a slice of
+   `u16` that it only reads, and returns the sum as a `u32`.
+
+   | Slice holds | Returns |
+   |---|---|
+   | 1, 2, 3 | `6` |
+   | `u16::MAX`, `u16::MAX` | `131070` |
+   | nothing (empty) | `0` |
+
+   The second row is the trap. 131070 does not fit in a `u16`, and U00 showed
+   what a debug build does on overflow. Each element has to become a `u32`
+   before it is added.
+
+7. **`clamp_all`.** A free function. It takes a slice of `u16` and a maximum
+   (a `u16`). Every element above the maximum is lowered to the maximum, in
+   the caller's own slice. It returns nothing.
+
+   | Slice before | Maximum | Slice after |
+   |---|---|---|
+   | 5, 120, 30, 200, 100 | 100 | 5, 100, 30, 100, 100 |
+   | 1, 2, 3 | 10 | 1, 2, 3 (unchanged) |
+   | empty | 10 | empty (and no panic) |
+
+   An element equal to the maximum is left alone: see the last 100 in row
+   one.
+
+8. **Tests.** At least one test per row below.
+
+   | Test | Asserts |
+   |---|---|
+   | inbox round trip | the seven steps from the table under step 5, each result checked |
+   | total ordinary | 1, 2, 3 gives `6` |
+   | total no overflow | `u16::MAX` twice gives `131070` |
+   | clamp | 5, 120, 30, 200, 100 with maximum 100 becomes 5, 100, 30, 100, 100 |
+   | two readers | push three values, then make two shared references to the inbox, `r1` and `r2`, and assert `queued` is `3` through each |
+
+   **Why "two readers" exists.** Its assertions are trivial: of course the
+   count is 3. What it really tests is that it compiles. It pins down step
+   3's requirement that `queued` works with only a shared reference. If
+   someone later changed `queued` to need exclusive access, this test would
+   stop compiling (E0596, "cannot borrow `*r1` as mutable, as it is behind a
+   `&` reference"), and the change would be caught before it shipped. A test
+   whose job is to compile is unusual but legitimate: it protects a promise
+   made by a signature rather than a value.
+
+9. **Four experiments.** For each one, write the lines, read the whole error,
+   and record three things in `docs/critiques/u04.md`: the error code, the
+   line each label in the error points at, and what it objects to in
+   address-and-keys terms. Then delete the lines.
+
+   **Experiment A**, shared then exclusive:
+   1. Make a `Vec` with three numbers in a `let mut` variable.
+   2. Take a shared reference to its first element, in a variable `first`.
+   3. Push a fourth number onto the `Vec`.
+   4. Print `first`.
+   5. Record: the error has three labels (where the shared borrow starts,
+      where the exclusive borrow happens, where the shared one is used
+      later). Note the line for each.
+   6. Now swap steps 3 and 4 so the print comes before the push. It
+      compiles. Record why.
+
+   **Experiment B**, two sets of keys:
+   1. `let mut n = 0;`
+   2. Take a `&mut` to `n` in `a`, then another in `b`.
+   3. Add 1 through `a`, then add 1 through `b`.
+   4. Record the code, and which label says "first mutable borrow".
+
+   **Experiment C**, no keys at all:
+   1. Bind a new inbox with `let` and no `mut`.
+   2. Call `push` on it.
+   3. Record the code and the `help:` line's suggestion.
+
+   **Experiment D**, a read-only slice:
+   1. Change `clamp_all`'s slice parameter from the exclusive kind to the
+      shared kind. Leave the body alone.
+   2. Record the code. It depends on how your loop reaches the elements, so
+      record whichever you get, and the exact words after "cannot".
+   3. Put the parameter back.
+
+10. **Clean.** `cargo test`, `cargo clippy --all-targets` and `cargo fmt
+    --check` all pass at the root.
 
 Clippy will have an opinion about a `new` that takes no arguments. Read the
 lint. Its suggested fix uses syntax from U17, but something you already know
@@ -265,14 +335,16 @@ Answer without looking. Each question is about the snippet above it.
    (c) `f` can call `a.queued()`.
    (d) While `f` runs, the caller can read `b` through some other reference.
 
-5. This Go compiles:
+5. Given:
 
-       s := []int{1, 2, 3}
-       first := &s[0]
-       s = append(s, 4)
-       *first = 99
-       fmt.Println(s[0])
+       let mut x = 5;
+       let r = &mut x;
+       *r = 10;
+       println!("{x}");
 
-   (a) What does it print, and why? (Think about the slice's capacity.)
-   (b) Which line of the Rust in question 1 is the compiler refusing, to stop
-   this happening?
+   (a) What does it print?
+   (b) Delete the `*` on line 3, so it reads `r = 10;`. Which error code, and
+   what type did the compiler expect on the left?
+   (c) Put the `*` back and add `println!("{r}");` as a fifth line. Which
+   error code now, and why did adding a line *after* the `println!("{x}")`
+   break it?

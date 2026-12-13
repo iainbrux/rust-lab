@@ -21,8 +21,9 @@ Do these four things every time you come back, however long the gap:
 
 ## How a brief works
 
-Every brief in `briefs/` has the same seven sections: Prerequisites, Coming from
-Go, Concept, Worked example, Exercise, Compare and critique, Self-check. Each one
+Every brief in `briefs/` has the same seven sections: Prerequisites, What trips
+people up (called "Coming from Go" in U00 to U02), Concept, Worked example,
+Exercise, Compare and critique, Self-check. Each one
 also carries a machine-readable pointer line near the top, of the form
 
     <!-- pointers: symbol-one, symbol-two -->

@@ -11,25 +11,23 @@ when the box goes out of scope. This unit is short. Its job is to make
 U02. A box is owned and moved like any other value that is not `Copy`, so moves
 have to be solid first. U01, for reading `match`.
 
-## 2. Coming from Go
+## 2. What trips people up
 
-What transfers: this is `type Node struct { next *Node }`. A type that contains
-itself has no fixed size, so the inner one has to sit behind a pointer. Rust
-says the same thing and adds who owns it.
+The core idea: a type that contains itself has no fixed size, so the inner one
+has to sit behind a pointer. A `Box` is that pointer, and it also owns what it
+points at.
 
-What misleads:
-
-- **In Go you do not choose the heap.** You write `&Node{}` or `new(Node)` and
-  the compiler's escape analysis decides where the value lives. In Rust a value
-  lives on the stack, inside whatever holds it, unless you put it somewhere
-  else. `Box::new(value)` is how you say "on the heap, please".
-- **A Go pointer can be copied freely and every copy is equal.** A `Box` cannot.
-  It is the single owner of what it points to, so `let b = a;` moves the box and
-  `a` is finished, exactly as with a `String` in U02.
-- **Nobody collects it later.** When the box goes out of scope, the value it
-  points to is dropped and the heap memory is released, there and then.
-- **A Go pointer can be `nil`.** A `Box` always points at a real value. "Maybe
-  a box" is a different type, and that is U05.
+- **A value stays where it is declared unless you move it.** A `let` inside a
+  function puts the value in that function's own space, inside whatever holds
+  it. `Box::new(value)` is how you say "on the heap, please".
+- **A `Box` has exactly one owner.** `let b = a;` moves the box, and `a` is
+  finished, exactly as with a `String` in U02. There is never a second box
+  pointing at the same value.
+- **Freeing is automatic and immediate.** When the box goes out of scope, the
+  value it points to is dropped and the heap memory is released, there and
+  then. Nothing comes along later to tidy up.
+- **A `Box` is never empty.** It always points at a real value. "Maybe a box"
+  is a different type, and that is U05.
 
 ## 3. Concept
 
@@ -42,6 +40,13 @@ What to watch for:
 - A `Box<T>` is one pointer wide, whatever `T` is. That is the whole trick
   behind recursive types: the compiler needs to know the size of every type,
   and "one pointer" is a size where "myself, plus more" is not.
+- An enum's size is its largest variant plus a hidden **tag**. A variant's
+  size is the sum of its fields. Every value of the enum also carries a small
+  number recording which variant it is, because that is what `match` reads to
+  pick an arm. The tag needs one byte, but it is usually padded out so the
+  fields after it line up. So every value of the enum, even one of a variant
+  with no fields, is as big as the biggest variant plus the tag. Section 6
+  asks you to measure this.
 - You mostly use a box as if it were the value. Method calls and field access
   go straight through it, so you rarely write the `*`.
 - A box owns its value, which gives it one power a reference does not have. In
@@ -104,37 +109,113 @@ the `Batch` error is eventually dropped the inner error goes with it.
 
 ## 5. Exercise
 
-Requirements only. Work it out from them.
+Requirements, each with example calls and the result they must give. The
+examples tell you what to build, not how. Work out the how.
 
 Start with `cargo new --lib units/u03-box`, inheriting the edition from the
 workspace.
 
-1. Define an enum `Fault` with three variants: `Timeout`, `Busy`, and `Step`.
-   `Step` has two named fields: an `index` of type `usize` and a `source` that
-   is another `Fault`. Write `source` with the plain type `Fault` first. Read
-   the error and the compiler's suggestion, then fix it.
-2. Make `Fault` printable with `{:?}` and comparable with `==`, so tests can
-   use `assert_eq!` on it.
-3. A method `wrap` that takes `self` by value and an `index`, and returns a
-   `Step` whose source is the fault it was called on.
-4. A method `depth` that takes `&self` and returns how many `Step` layers there
-   are before a `Timeout` or `Busy` is reached. A bare `Timeout` has depth 0.
-   (`&self` means the method only looks and the caller keeps the value. U04 is
-   the full story.)
-5. A method `into_root` that takes `self` by value and returns the innermost
-   fault, the one that is not a `Step`.
-6. Tests, at least these:
-   - a fault wrapped twice has depth 2, and its root equals the fault you
-     started with;
-   - a bare `Busy` has depth 0 and is its own root;
-   - `std::mem::size_of::<Box<Fault>>()` equals `std::mem::size_of::<usize>()`;
-   - a `Box` around a `[u8; 4096]` is also the size of one `usize`, while the
-     array itself is 4096 bytes.
-7. One experiment, recorded in `docs/critiques/u03.md` with the error code:
-   make a `Box` holding a `Fault`, assign it to a second variable, then try to
-   use the first. Compare the message with the one you recorded in U02.
-8. `cargo test`, `cargo clippy --all-targets` and `cargo fmt --check` all clean
-   at the root.
+1. **The enum.** Define `Fault` with three variants: `Timeout`, `Busy`, and
+   `Step`. `Step` has two named fields: `index`, a `usize`, and `source`,
+   which is another `Fault`. Write `source` with the plain type `Fault` first.
+   Expected: the build fails with E0072, and a `help:` line suggests a fix.
+   Read it, then apply it.
+
+2. **Printable and comparable.** These must work:
+
+   | Expression | Result |
+   |---|---|
+   | `format!("{:?}", Fault::Timeout)` | `"Timeout"` |
+   | `Fault::Busy == Fault::Busy` | `true` |
+   | `Fault::Busy == Fault::Timeout` | `false` |
+
+   Note what `{:?}` prints once you have `wrap`: `Fault::Busy.wrap(4)` prints
+   `Step { index: 4, source: Busy }`. The box does not show up in the output.
+
+3. **`wrap`.** It takes `self` by value and an `index`. It returns a `Step`
+   with that index, holding the fault it was called on.
+
+   | Call | Returns |
+   |---|---|
+   | `Fault::Busy.wrap(4)` | a `Step` with index 4 and source `Busy` |
+   | `Fault::Busy.wrap(1).wrap(7)` | a `Step` with index 7, whose source is a `Step` with index 1, whose source is `Busy` |
+
+4. **`depth`.** It takes `&self` and counts the `Step` layers. (`&self` means
+   the method only looks, and the caller keeps the value. U04 is the full
+   story.)
+
+   | Call | Returns |
+   |---|---|
+   | `Fault::Busy.depth()` | `0` |
+   | `Fault::Timeout.wrap(3).depth()` | `1` |
+   | `Fault::Busy.wrap(1).wrap(7).depth()` | `2` |
+   | `Fault::Timeout.wrap(0).wrap(0).wrap(0).depth()` | `3` |
+
+5. **`into_root`.** It takes `self` by value and returns the fault at the
+   bottom: the one that is not a `Step`. Every `Step` layer and its index is
+   thrown away.
+
+   | Call | Returns |
+   |---|---|
+   | `Fault::Busy.into_root()` | `Fault::Busy` |
+   | `Fault::Timeout.into_root()` | `Fault::Timeout` |
+   | `Fault::Timeout.wrap(3).into_root()` | `Fault::Timeout` |
+   | `Fault::Busy.wrap(1).wrap(7).into_root()` | `Fault::Busy` |
+
+   The last row as a picture:
+
+       Step { index: 7, source: ─┐ }
+                                 ▼
+                 Step { index: 1, source: ─┐ }
+                                           ▼
+                                         Busy      <- returned
+
+   Because the method owns `self`, it can hand back the inner fault itself.
+   No `.clone()` is needed anywhere.
+
+6. **Tests.** At least one test per row below. Each row is one test.
+
+   | Test | Asserts |
+   |---|---|
+   | wrapped twice | `Fault::Busy.wrap(1).wrap(7)` has depth 2, and its root equals `Fault::Busy` |
+   | bare fault | `Fault::Busy` has depth 0, and its root equals `Fault::Busy` |
+   | box size | `std::mem::size_of::<Box<Fault>>()` equals `std::mem::size_of::<usize>()` |
+   | big box | `std::mem::size_of::<Box<[u8; 4096]>>()` equals `std::mem::size_of::<usize>()`, and `std::mem::size_of::<[u8; 4096]>()` equals `4096` |
+
+   On this machine a `usize` is 8 bytes, so both box sizes are 8.
+
+   **Why the two size tests exist.** They do not test your code, and testing
+   the language itself is normally redundant: you would not write these in a
+   real project. They are experiments that use the test runner, so that a
+   claim in this brief is something you can see rather than take on trust.
+   The claim: a `Box` is one address wide (the size of a `usize`), whatever
+   is inside it.
+   - **box size** shows why `Fault` compiles at all. A `Step` holds the
+     address of the next fault, not the fault itself, so its size is fixed
+     (8 for the index plus 8 for the box) however deep the chain goes.
+     Without the box, the size would be "8 plus a whole `Fault`", which never
+     finishes. That was the E0072 in step 1.
+   - **big box** shows why boxing large values helps. A move copies the bytes
+     of the value (U02). Moving the array copies 4096 bytes. Moving the box
+     copies 8, and the array stays put on the heap. Both halves of the
+     assertion are needed: the box is small, and the thing inside is big.
+
+   Depth needs a fresh fault, because `into_root` uses the value up. Build
+   it twice, or check depth before calling `into_root`.
+
+7. **Experiment.** Record the outcome in `docs/critiques/u03.md`, then delete
+   the lines.
+   1. In a test, bind `Box::new(Fault::Busy)` to a variable `a`.
+   2. Bind `a` to a second variable `b`.
+   3. Use `a` again, for example in an `assert_eq!` against
+      `Box::new(Fault::Busy)`.
+   4. Record the error code, and the line the compiler marks with "value
+      moved here".
+   5. Compare that with what you recorded in U02 for a `Label` used after
+      `char_count`. Same code or different?
+
+8. **Clean.** `cargo test`, `cargo clippy --all-targets` and `cargo fmt
+   --check` all pass at the root.
 
 `depth` and `into_root` both want a `match` and both call themselves. If the
 compiler objects to how you reach `source` inside the match, read what it says
@@ -153,8 +234,9 @@ line in `Session::roundtrip_many`, and answer in `docs/critiques/u03.md`:
 2. Your `wrap` and their `Box::new(source)` both move a value onto the heap.
    What did each caller have before the call that it no longer has after?
 3. Print `std::mem::size_of::<Fault>()` from a test (run
-   `cargo test -- --nocapture` to see it). Is it bigger or smaller than you
-   expected? Every `Fault` is that size, including a bare `Timeout`. What is
+   `cargo test -- --nocapture` to see it). Work out where every byte comes
+   from: each field of the largest variant, plus the tag described in section
+   3. Every `Fault` is that size, including a bare `Timeout`. What is
    the cost of a rare, large variant, and how does boxing a field change it?
 4. Your `into_root` takes `self`. Could it take `&self` and still return a
    `Fault` by value? What would it have to do instead of moving?
@@ -187,8 +269,8 @@ Answer without looking. Each question is about the snippet above it.
    (a) After the second line, which variable owns the 4096 bytes?
    (b) At point 1, how many times are those bytes freed, and through which
    variable?
-   (c) In Go, `p := &[4096]byte{}` also puts them on the heap. When are they
-   freed there, and who decides?
+   (c) Did you write any line that frees them? If not, who put the free
+   there, and was that decided while the program runs or when it is compiled?
 
 3. Given:
 

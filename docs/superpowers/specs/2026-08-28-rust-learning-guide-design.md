@@ -322,13 +322,30 @@ what makes cold restarts work.
 
 1. **Prerequisites.** Which units must be done first, named explicitly. Never
    "the previous unit".
-2. **Coming from Go.** What transfers, what misleads, in three or four lines.
-   Links into `GO-TO-RUST.md`.
+2. **What trips people up.** The three or four mistakes the unit's idea
+   invites, in Rust's own terms. Up to U02 this section was "Coming from Go";
+   from U03 on it makes no Go comparisons at all, and neither does any other
+   section Iain reads. He found the Go framing added a second language to
+   translate rather than removing confusion (U03, 2026-12-13). The Go
+   reasoning elsewhere in this spec remains as design rationale only.
 3. **Concept.** A pointer to the Rust Book chapter, plus two or three sentences
    on what to watch for.
 4. **Worked example.** A crate and symbol in `keyboard-cli` to go and read, with
    a note on what makes it a good example.
-5. **Exercise.** The mirror problem, stated as requirements only. No code shown.
+5. **Exercise.** The mirror problem, stated as requirements. Every step that
+   defines behaviour carries a small table of examples: a call, or a value
+   before and after, and the result it must give. Tests are listed one row per
+   test with what each asserts. Experiments are numbered steps that say what to
+   record. Never a signature, body or type definition, and where choosing `&`
+   or `&mut` is the lesson, the examples describe values rather than call
+   syntax. Iain found one-line prose requirements as hard to pin down as the
+   open self-check questions (U03, 2026-12-13). Any test that is not an
+   ordinary "my code gives the right answer" test (one that checks the
+   language itself, like `size_of`, or one whose real job is to compile) gets
+   a short "why this test exists" note beside it: what claim it makes
+   visible, and why that matters. Without one, Iain reasonably reads it as
+   redundant (U03 size tests, 2026-12-13). Every example value is checked
+   against a throwaway implementation outside `units/` before it goes in.
 6. **Compare and critique.** Which file to diff against and what to look for.
    Output goes in `docs/critiques/`.
 7. **Self-check.** Three to five questions, each anchored to a short code
