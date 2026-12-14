@@ -79,6 +79,15 @@ only.)
 None of these has come up in an earlier unit. Each is small, and each is
 something the exercise cannot be done without.
 
+**Arrays.** `[u8; 64]` reads as `[element type; how many]`: exactly 64
+bytes, side by side, stored wherever the array is declared, with no heap. The
+length is part of the type, so `[u8; 63]` is a different type and cannot be
+passed where `[u8; 64]` is wanted. An array cannot grow. `[0u8; 64]` makes 64
+zeros, `[1, 2, 3]` lists the elements, and `a[0]` is the first. An array of
+`Copy` elements is itself `Copy`. The worked example uses `[u8; 64]` because
+every report the keyboard sends or receives is exactly 64 bytes, so the type
+makes a wrong length impossible.
+
 **`Vec`.** A growable list that owns its elements on the heap. `Vec::new()`
 makes an empty one, `vec![1, 2, 3]` makes one with values in it, `.push(x)`
 adds to the back, `.len()` counts, and `v[0]` is the first element. The
