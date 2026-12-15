@@ -339,7 +339,12 @@ what makes cold restarts work.
    nothing had covered; Iain needed several rounds of help to reach the
    answer (U03, 2026-12-13).
 4. **Worked example.** A crate and symbol in `keyboard-cli` to go and read, with
-   a note on what makes it a good example.
+   a note on what makes it a good example. Until U10 is done, never send Iain
+   into a file that names `FrameError`'s variants, even to read one function:
+   quote what he needs in the brief instead. `crates/wh-device/src/session.rs`
+   is one such file (`roundtrip`'s body matches on a `FrameError` variant).
+   A review of U08 caught this on 2026-12-15, after U02 to U04 had already
+   pointed into that file.
 5. **Exercise.** The mirror problem, stated as requirements. Every step that
    defines behaviour carries a small table of examples: a call, or a value
    before and after, and the result it must give. Tests are listed one row per

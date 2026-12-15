@@ -341,10 +341,11 @@ derived `Default` fills each field with that field's own default, and for a
 
 ## 6. Compare and critique
 
-Put your `Inbox` next to `Session` in
-`keyboard-cli/crates/wh-device/src/session.rs`. Compare signatures only:
-`roundtrip`, `pending_events` and `queued_events`. Answer in
-`docs/critiques/u04.md`:
+Put your `Inbox` next to the three `Session` signatures quoted in section 4:
+`roundtrip`, `pending_events` and `queued_events`. Use the quotes rather than
+opening `session.rs`: the body of `roundtrip`, a few lines below its
+signature, names what is inside `FrameError`, which U10 asks you to design
+yourself. Answer in `docs/critiques/u04.md`:
 
 1. Line your three methods up against their three. Which of yours matches
    `pending_events`, and which matches `queued_events`? Did you choose `&self`
