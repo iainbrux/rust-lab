@@ -91,9 +91,10 @@ mod tests {
         inbox.push(17);
         inbox.push(31);
 
-        let _r1 = &inbox;
-        let _r2 = &inbox;
+        let r1 = &inbox;
+        let r2 = &inbox;
 
-        assert_eq!(inbox.queued(), 3)
+        assert_eq!(r1.queued(), 3);
+        assert_eq!(r2.queued(), 3);
     }
 }
