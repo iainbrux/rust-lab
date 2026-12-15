@@ -52,10 +52,10 @@ nowhere. The full versions are in `CLAUDE.md`.
 
 ### Phase 2: Errors
 
-- **U05** Option and Result
-- **U06** The `?` operator
-- **U07** Error enums with thiserror
-- **U08** Layering errors across crates
+- **U05** Option and Result  <-- brief written
+- **U06** The `?` operator  <-- brief written
+- **U07** Error enums with thiserror  <-- brief written
+- **U08** Layering errors across crates  <-- brief written
 
 ### Phase 3: Lifetimes and borrowed data
 
