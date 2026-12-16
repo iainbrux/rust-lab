@@ -176,14 +176,28 @@ The same split again. Note that `recv` is `&mut self` too. Receiving sounds
 like reading, but it changes the transport: the next call must return the next
 report, not the same one.
 
-`crates/wh-device/src/replay.rs` shows that concretely. `ReplayTransport` has a
-field `pos: usize`, its place in a recorded script. Inside its `send` you will
-find:
+`crates/wh-device/src/replay.rs` shows that concretely. Everything needed from
+it is quoted here, so there is no need to open it: its tests call functions
+from `frame.rs`, which U10 asks you to write blind. `ReplayTransport` has a
+field `pos: usize`, its place in a recorded script. Inside its `send`:
 
     self.pos += 1;
 
-That line is only legal because `send` has `&mut self`. A few lines above, in
-the same file:
+That line is only legal because `send` has `&mut self`. Its `recv` begins:
+
+    fn recv(&mut self, _timeout: Duration) -> Result<[u8; 64], DeviceError> {
+        match self.script.get_mut(self.pos) {
+            Some(Entry::In(bytes)) => {
+                let b = *bytes;
+                self.pos += 1;
+                Ok(b)
+            }
+
+`self.script.get_mut(self.pos)` looks up the entry at the current position
+(`None` if there is none). When it is an incoming report, `recv` copies it out
+and moves `pos` on by one, so the next call returns the next report.
+
+A few lines above, in the same file:
 
     pub fn finished(&self) -> bool {
         self.pos == self.script.len()
@@ -193,17 +207,32 @@ the same file:
 
 ### A matched pair
 
-Back in `session.rs`, near the end of the `impl` block, two methods over the
-same queue:
+Near the end of the `impl` block in `session.rs`, two methods over the same
+queue. They are quoted here with their doc comments, so you do not need to
+open that file (see section 6 for why):
 
+    /// What arrived uninvited while this session worked, drained: a caller reports each event
+    /// once, and a second call answers nothing. Returns an owned `Vec`, not a lazy `Drain`: a
+    /// short-circuiting read (`.any(...)`) over a `Drain` still silently discards whatever it
+    /// never yielded, since dropping a `Drain` finishes draining the queue regardless.
     pub fn pending_events(&mut self) -> Vec<BoardEvent> {
 
+    /// The same queue borrowed, not drained, for a caller asking only whether the board has
+    /// spoken: taking nothing leaves the two above to report each event exactly once.
     pub fn queued_events(&self) -> impl Iterator<Item = &BoardEvent> {
 
 Ignore the return types. The first empties the queue and hands back what was in
 it, so it needs `&mut self`. The second only looks, so it takes `&self`. The
 doc comment on the second opens with the whole idea: "The same queue borrowed,
 not drained".
+
+Leave the first doc comment until section 6 question 4 tells you to read it.
+Two words in it are new. A `Drain` is a way of handing out a queue's items one
+at a time, removing each as it goes, instead of all at once in a `Vec`. A
+"short-circuiting read" such as `.any(...)` stops as soon as it has its answer,
+so it may not take every item. ("The two above" in the second comment means
+`pending_events` and another method just above it that also empties the
+queue.)
 
 What makes these good examples: in every case you can tell from the signature
 alone, without reading a line of the body, whether calling the function can
@@ -358,8 +387,9 @@ yourself. Answer in `docs/critiques/u04.md`:
    a `&Session`?
 4. Your `take_all` returns an owned `Vec<u16>`. It could have returned a
    reference to the queue instead. What would the caller be unable to do while
-   holding that reference? (The doc comment on `pending_events` argues for the
-   owned version on other grounds. Read it after you have answered.)
+   holding that reference? (The doc comment on `pending_events`, quoted in
+   section 4, argues for the owned version on other grounds. Read it after
+   you have answered.)
 
 ## 7. Self-check
 

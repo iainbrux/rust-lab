@@ -342,7 +342,10 @@ what makes cold restarts work.
    a note on what makes it a good example. Until U10 is done, never send Iain
    into a file that names `FrameError`'s variants, even to read one function:
    quote what he needs in the brief instead. `crates/wh-device/src/session.rs`
-   is one such file (`roundtrip`'s body matches on a `FrameError` variant).
+   is one such file (`roundtrip`'s body matches on a `FrameError` variant), and
+   `crates/wh-device/src/replay.rs` is another (its tests call `frame::frame`
+   and `frame::checksum`, showing their arguments). Check the whole file, not
+   just the function a brief cites.
    A review of U08 caught this on 2026-12-15, after U02 to U04 had already
    pointed into that file.
 5. **Exercise.** The mirror problem, stated as requirements. Every step that
