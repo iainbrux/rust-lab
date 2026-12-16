@@ -11,7 +11,8 @@ which you can write, read and break. U08 depends on that last part.
 
 ## 1. Prerequisites
 
-U05, for `Result`, `Option`, `ok_or` and hand-written error enums. U01, for
+U05, for `Result`, `Option`, `ok_or` and hand-written error enums. U05b, for
+closures, `.map_err` and `.ok_or_else`. U01, for
 `match` and for having read `?` once at a glance. U04, because the exercise
 changes numbers in a `&mut [u16]`.
 
@@ -190,9 +191,10 @@ exclusive reference, so you can write through it.
 `?` binds tighter than `*`, so `*v.get(1)?` means `*(v.get(1)?)`: the `?`
 runs first and hands over the `&u16`, then the `*` copies the number out.
 
-**Pairs.** `(usize, u16)` is a tuple type: a pair of values of those two types,
-in that order. `(2, 35)` is a value of it. `p.0` is the first item and `p.1`
-the second. A slice of pairs is `&[(usize, u16)]`, and a test can write one as
+**Pairs.** A reminder from U05b, with the types this exercise uses.
+`(usize, u16)` is a tuple type: a pair of values of those two types, in that
+order. `(2, 35)` is a value of it. `p.0` is the first item and `p.1` the
+second. A slice of pairs is `&[(usize, u16)]`, and a test can write one as
 `&[(0, 5), (2, 35)]`. Looping over a slice of pairs gives a reference to each
 pair, and `p.0` and `p.1` read straight through it:
 
@@ -206,12 +208,9 @@ use these.
 
 - `.ok()` turns a `Result` into an `Option`, throwing the error away:
   `Ok(7)` becomes `Some(7)` and any `Err` becomes `None`.
-- `.map_err(...)` changes the error inside a `Result` and leaves an `Ok`
-  alone. What goes in the brackets is a **closure**: a small function written
-  inline, with its parameters between bars. `|_| SelectError::Empty` is a
-  function that takes one argument, ignores it (that is the `_`), and returns
-  `SelectError::Empty`. `|e| ...` would name the argument instead. Closures
-  are covered properly later; this one shape is all section 4 uses.
+- `.map_err(...)` from U05b changes the error inside a `Result` and leaves an
+  `Ok` alone. `|_| SelectError::Empty` is a closure that takes the old error,
+  ignores it (that is the `_`), and returns `SelectError::Empty`.
 
 ## 4. Worked example
 
@@ -302,11 +301,11 @@ numbers. In the middle of it:
   says which kind of number. `.ok()` (section 3) turns that into an `Option`.
 - So all three `?`s are on an `Option`, and the last line is `Some(...)`.
 
-These four lines sit inside `|stem| { ... }`, which is a closure: a small
-function written inline (section 3). That closure returns an `Option`, so
-these `?`s are allowed, and a `None` leaves the closure, not the whole of
-`backup_sort_key`. Below it, `.unwrap_or((0, 0))` from U05 turns that `None`
-into the pair `(0, 0)`. Ignore the `.and_then(...)` it is passed to.
+These four lines sit inside `|stem| { ... }`, a closure (U05b) with a block
+body. The closure returns an `Option`, so these `?`s are allowed, and a
+`None` leaves the closure, not the whole of `backup_sort_key`. The closure is
+passed to `.and_then(...)` (U05b) because it returns an `Option`. Below it,
+`.unwrap_or((0, 0))` from U05 turns that `None` into the pair `(0, 0)`.
 
 ### When `From` is not enough
 

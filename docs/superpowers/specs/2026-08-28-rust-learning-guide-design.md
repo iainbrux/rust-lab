@@ -373,8 +373,8 @@ what makes cold restarts work.
 
 ## 9. Curriculum
 
-Thirty-four units, U00 to U33, across nine phases. Every pointer below was
-re-verified against `keyboard-cli` on 2026-08-30 after roughly 160 commits, and
+Thirty-five units, U00 to U33 plus U05b, across nine phases. Every pointer
+below was re-verified against `keyboard-cli` on 2026-08-30 after roughly 160 commits, and
 again on 2026-09-06 after roughly 190 more, with that repo at 0.5.0-alpha on
 branch `phase-3-socd`. The second pass broke no pointer at all. One description
 drifted: the `rt_records` doc comment U29 praised at length has since been cut
@@ -467,6 +467,16 @@ costs more than it saves.
 - **U05 Option and Result.** Against Go's `(T, error)` and zero values. The new
   idea is that absence is a type, not a nil. Worked examples:
   `keys::usage_for_name` and `value::Um::from_mm`.
+- **U05b Closures and iterators.** Added on 2026-12-16, when Iain noticed that
+  every brief so far had deferred closures to "a later unit" and no unit taught
+  them. Real error-handling code is full of `.map_err(|e| ...)` and
+  `.ok_or_else(|| ...)`, and `keyboard-cli` reads lists with iterator chains
+  everywhere, so it sits after U05 and before `?`. Captures are U04's borrow
+  rules again, which is why it can come this early. The `Fn` traits as bounds
+  on generic functions stay in U18. Lettered rather than renumbered, so no
+  later unit number changes. Worked examples: `in_universe` and `retain` in
+  `Selector::resolve`, `keys::suggestions`, and the `.and_then` and
+  `.ok_or_else` chains in `wh_config::store`.
 - **U06 The `?` operator.** Directly answers the day one question. `?` is
   `if err != nil { return err }` plus an automatic type conversion, in one
   character. Teach that the conversion is a real `From` call, not magic, because
@@ -635,7 +645,10 @@ private field is the smallest useful thing an `impl` block is for.
   `Session<T: Transport>` and the sixteen or so `<T: Transport>` functions in
   `wh_device::ops`, against `impl Transport for Box<dyn Transport>`. That impl
   carries a doc comment explaining exactly why both exist in one codebase, which
-  is rare and worth reading closely.
+  is rare and worth reading closely. Also owed from U05b: the `Fn`, `FnMut`
+  and `FnOnce` traits as bounds on functions that take closures, and
+  `impl Trait` in return position, which U05b used in one shape
+  (`-> impl Fn(u32) -> u32`) without explaining.
 - **U19 Traits as a testing seam.** Worked examples: `ReplayTransport` in
   `wh_device::replay` and `FlakyTransport` in the `wh_device::session` tests.
   This is the same pattern as accepting an interface in Go to fake it in tests,
@@ -945,7 +958,7 @@ not that you finished.
    outside any repository, and the README notes they are hard to replace because
    retaking them means another session at the keyboard with the vendor
    configurator open. If that directory is lost, Phase 7 loses its exercises.
-6. **Motivation risk.** Thirty-four units with no schedule can stall. The
+6. **Motivation risk.** Thirty-five units with no schedule can stall. The
    mitigation is that units are small, self-contained and individually
    finishable. There is no dependency chain long enough that stalling loses
    everything.

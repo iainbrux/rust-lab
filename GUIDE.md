@@ -1,7 +1,7 @@
 # Rust Learning Guide
 
-The map. Thirty-four units, U00 to U33, across nine phases. The design, and the
-reasoning behind the ordering, lives in
+The map. Thirty-five units, U00 to U33 plus U05b, across nine phases. The
+design, and the reasoning behind the ordering, lives in
 `docs/superpowers/specs/2026-08-28-rust-learning-guide-design.md`. This file is
 the index and the re-entry ritual.
 
@@ -53,6 +53,7 @@ nowhere. The full versions are in `CLAUDE.md`.
 ### Phase 2: Errors
 
 - **U05** Option and Result  <-- brief written
+- **U05b** Closures and iterators  <-- brief written
 - **U06** The `?` operator  <-- brief written
 - **U07** Error enums with thiserror  <-- brief written
 - **U08** Layering errors across crates  <-- brief written

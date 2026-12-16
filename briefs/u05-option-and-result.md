@@ -60,8 +60,8 @@ The Rust Programming Language:
 - The "Error Handling" chapter, section "Recoverable Errors with `Result`".
   Read up to the end of "Shortcuts for Panic on Error: `unwrap` and `expect`"
   and stop before "Propagating Errors": that part is `?`, which is U06. Skip
-  any example containing `|error|` or `|...|`: those are closures, a later
-  unit, and nothing here needs them.
+  any example containing `|error|` or `|...|`: those are closures, which are
+  U05b, and nothing here needs them.
 
 What to watch for:
 
@@ -212,8 +212,8 @@ Further down:
 
 Read the signature first. "Give me a name, and I might give you a byte." The
 second line of the body uses iterator methods and closures (the `|...|`
-parts), which are later units. Read it in words: go through `TABLE` looking
-for the first pair whose name equals `n`. `.find` hands back an `Option`
+parts), which are U05b, straight after this unit. Read it in words: go
+through `TABLE` looking for the first pair whose name equals `n`. `.find` hands back an `Option`
 holding that pair, or `None` if no pair matched. `.map` turns `Some(pair)`
 into `Some(code)` and leaves `None` as it is.
 
