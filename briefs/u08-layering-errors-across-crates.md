@@ -327,7 +327,8 @@ Higher up the same enum:
     },
 
 `KeysetKind` is a two-variant enum, `Ap` and `Rt`, defined in `wh-proto`'s
-`cmds.rs`. `{expected:?}` is `{expected}` printed with `Debug` instead of
+`cmds.rs`. That is all you need from that file, so leave it shut: it uses
+functions and types from `frame.rs`, which U10 asks you to write blind. `{expected:?}` is `{expected}` printed with `Debug` instead of
 `Display`, the same `:?` as U03's `format!("{:?}", ...)`. A real message reads
 `keyset kind mismatch: expected Ap, got Rt`. It names both sides, not just that
 they differed, and the doc comment records that nothing reached the device.

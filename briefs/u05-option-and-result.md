@@ -189,6 +189,10 @@ the `String`: `format!("{n}ms")` with `n` as 300 gives `"300ms"`.
 
 ## 4. Worked example
 
+One file in this section is quoted rather than opened: `crates/wh-cli/src/run.rs`.
+Everything needed from it is below. Elsewhere in it, it calls functions from
+`frame.rs`, which U10 asks you to write blind, so leave it shut.
+
 `~/projects/keyboard-cli`, read only. Two functions, one of each kind, and a
 few of their callers.
 
@@ -324,8 +328,12 @@ what they do not check.
 
 ### Throwing a `Result` away on purpose
 
-`crates/wh-cli/src/run.rs`, `best_effort_eprintln`:
+`crates/wh-cli/src/run.rs` (quoted; see the note at the top of this section),
+`best_effort_eprintln` with its doc comment:
 
+    /// Writes one line to stderr, best-effort: a closed stderr (`wh ... 2>/dev/null`) must not
+    /// panic over something merely informational. Unlike stdout writes across this crate, the
+    /// `Result` is discarded rather than propagated. `pub(crate)` since `keyset.rs` calls it too.
     pub(crate) fn best_effort_eprintln(msg: &str) {
         let _ = writeln!(std::io::stderr(), "{msg}");
     }
@@ -335,6 +343,7 @@ says "I have seen this `Result` and I am choosing to drop it", which silences
 the warning from section 2. The doc comment just above the function gives the
 reason: a closed stderr must not crash the program over a message that was
 only informational. A deliberate discard, with the reason written beside it.
+(`pub(crate)` means "public, but only inside this crate"; U13 covers it.)
 
 What makes these good examples: the signatures alone tell you what can go
 wrong. `usage_for_name` can find nothing. `from_mm` can fail in two named
