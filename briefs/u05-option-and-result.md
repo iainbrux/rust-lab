@@ -379,9 +379,14 @@ the workspace.
    | `code_for("")` | `None` |
    | `code_for("f13")` | `None` |
 
-2. **`known_codes`.** A free function. It takes a slice of names and returns a
-   `Vec<u8>` holding the codes of the names that are known, in the order they
-   appear. Unknown names are skipped. Use `if let` (section 3).
+2. **`known_codes`.** A free function. It takes a slice of names (several
+   names at once, like the slice of `u16` that U04's `total` took, but each
+   element is a `&str`) and returns a `Vec<u8>` holding the codes of the names
+   that are known, in the order they appear. Unknown names are skipped.
+
+   "Known" means `code_for` from step 1 returns `Some` for it: there is no
+   second list of codes. Call `code_for` once per name, and use `if let`
+   (section 3) to push the code only in the `Some` case.
 
    | Call | Returns |
    |---|---|
