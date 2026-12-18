@@ -536,42 +536,110 @@ U06. For now, `match` on the `Option` directly.
 
 ## 6. Compare and critique
 
-Put your code next to `usage_for_name` in
-`keyboard-cli/crates/wh-proto/src/keys.rs` and `ValueError` and `Um::from_mm`
-in `crates/wh-proto/src/value.rs`, and answer in `docs/critiques/u05.md`:
+Four small coding tasks in your `u05-option` crate, each set against a piece of
+`keyboard-cli` you have already met in section 4. Each ends with a short note
+in `docs/critiques/u05.md`: one or two lines, not an essay. The code is the
+answer; the note just says what it showed you.
 
-1. `usage_for_name` returns an `Option`, and `from_mm` returns a `Result`.
-   Count the different kinds of failure each can report (for `from_mm`, the
-   error variants, not the `return Err` lines). Suppose `usage_for_name` returned a
-   `Result` instead. What would its error enum contain, and what would a
-   caller learn from it that `None` does not already tell them?
-2. `ValueError::OutOfRange` carries the value and both bounds, and your
-   `TooSlow` carries the delay and the maximum. Your `UnknownKey` carries
-   nothing. Look at your `report` row for `"nope"`. What can that message not
-   say? Now look at `SelectError::Unknown` in `select.rs`, the variant built
-   at the end of `resolve` (section 4 quotes the `hint` it is built from).
-   What does it carry, and what would your `UnknownKey` need to carry to say
-   "nope is not a key"?
-3. Your `Binding::new` turns a checked `u32` into a `u8` with `as`. Suppose
-   you deleted the over-50 check. What would `Binding::new("esc", 300)` store
-   as the delay? (U04: on whole numbers, `as` drops the bits that do not fit,
-   and 300 is 256 plus 44.) Now `from_mm`: it checks `mm` against
-   `min_mm` and `max_mm`, and then checks `um` against 0.0 to 65535.0 as
-   well. On a float, `as u16` does not drop bits: it clamps to the nearest
-   end, so 100000.0 becomes 65535 and -500.0 becomes 0. With that, and the
-   comment in `from_mm_rejects_values_that_would_overflow_or_underflow_u16`,
-   say why `from_mm` needs its second check and your `Binding::new` does not.
-4. `from_mm_converts_and_bounds` checks its failures with `.is_err()`. Your
-   "binding errors" test compares each result with the exact variant.
-   Suppose a bug made `from_mm(4.01, 0.0, 4.0)` return `Err(NotFinite)`.
-   Would their test catch it? Would yours catch the same kind of bug in
-   `Binding::new`? Which line of theirs would you change, and to compare
-   against what?
+Files to have open alongside, all safe to read in full:
+`crates/wh-proto/src/keys.rs` (`usage_for_name`),
+`crates/wh-proto/src/value.rs` (`ValueError`, `Um::from_mm` and its tests), and
+`crates/wh-proto/src/select.rs` (`SelectError`).
+
+**Task 1, an `Option` dressed as a `Result`.** `usage_for_name` returns an
+`Option`, and `from_mm` returns a `Result`. Find out what a `Result` would add
+to a lookup.
+
+1. Add an enum `LookupError` with one variant, `NotFound`, carrying nothing.
+   It derives `Debug` and `PartialEq`.
+2. Add a free function `code_for_result`. It does what `code_for` does, but
+   returns a `Result` whose error type is `LookupError`. Use `code_for` inside
+   it.
+
+   | Call | Returns |
+   |---|---|
+   | `code_for_result("esc")` | `Ok(0x29)` |
+   | `code_for_result("nope")` | `Err(LookupError::NotFound)` |
+
+3. One test asserting both rows.
+4. **Note:** `ValueError` has two variants, so a caller of `from_mm` learns
+   which way it failed. How many variants could `LookupError` sensibly have,
+   and what does `Err(NotFound)` tell a caller that `None` did not?
+
+**Task 2, an error that carries what went wrong.** Your `UnknownKey` carries
+nothing, so `report("nope", 10)` can only say `no such key`. `ValueError::OutOfRange`
+carries the value and both bounds, and `SelectError::Unknown` in `select.rs`
+carries the name the user typed. Make yours do the same.
+
+1. Change `UnknownKey` so it carries a `String`: the name that was not found.
+2. Run `cargo test` and let the compiler walk you through every place that
+   now breaks. `String::from(key)` makes the `String` from a `&str`. Keep going
+   until everything compiles.
+3. Change `report` so the unknown-key message names the key:
+
+   | Call | Returns |
+   |---|---|
+   | `report("nope", 10)` | `"nope is not a key"` |
+   | `report("nope", 0)` | `"nope is not a key"` (the name is still checked first) |
+   | `report("", 10)` | `" is not a key"` (an empty name, then the text) |
+
+4. Update the tests to match: the two `UnknownKey` rows in "binding errors"
+   now compare against `UnknownKey` holding `String::from("nope")`, and the
+   two `"nope"` rows in "report" expect the new text. Add the `""` row.
+5. **Note:** list the error codes the compiler gave you in step 2, one line.
+   Then look at `SelectError::Unknown` in `select.rs`: it carries two
+   `String`s. Section 4 quoted where the second one comes from. What is it?
+
+Keep this change. The self-check in section 7 is written against the
+section 5 version, where `UnknownKey` carries nothing; answer it as if
+nothing had changed.
+
+**Task 3, what `as` does when the number does not fit.** One test, called
+"casts", with these five rows:
+
+| Assert | Equals |
+|---|---|
+| `300u32 as u8` | `44` |
+| `256u32 as u8` | `0` |
+| `50u32 as u8` | `50` |
+| `100000.0f64 as u16` | `65535` |
+| `-500.0f64 as u16` | `0` |
+
+**Why this test exists.** It does not test your code. It pins down what `as`
+really does, so the next question is about something you have watched happen
+rather than been told. On whole numbers, `as` keeps only the bits that fit
+(300 is 256 + 44, and the 256 does not fit in a `u8`). On a float, `as`
+clamps to the nearest end instead.
+
+**Note:** your `Binding::new` does `delay_ms as u8` with no check just
+before it. `from_mm` does `um as u16` only after checking `um` against 0.0 to
+65535.0, and `from_mm_rejects_values_that_would_overflow_or_underflow_u16`
+has a comment saying why. Using the rows above, say in a line or two why
+`from_mm` needs that second check and your `Binding::new` does not. (Hint:
+who chooses the limits in each one?)
+
+**Task 4, a test that lets the wrong error through.** Their
+`from_mm_converts_and_bounds` checks its failures with `.is_err()`. Your
+"binding errors" test compares against the exact variant. Plant a bug and see
+which one notices.
+
+1. Add a test, "zero is err", asserting `Binding::new("esc", 0).is_err()`.
+   This is their style.
+2. Plant a bug: in `Binding::new`, change the zero-delay branch to return
+   `TooSlow` (with the delay and 50) instead of `ZeroDelay`.
+3. Run `cargo test`. Record which tests fail and which pass.
+4. Undo the bug, run `cargo test` again to see everything pass, and delete
+   "zero is err".
+5. **Note:** pick the line of `from_mm_converts_and_bounds` that checks
+   `4.01`, and write the `assert_eq!` you would replace it with, comparing
+   against the exact error. (`Um` already derives `Debug` and `PartialEq`,
+   which is why `assert_eq!` works on it.)
 
 ## 7. Self-check
 
 Answer without looking. Each question is about the snippet above it, and
-uses your own `code_for`, `BindError` and `Binding`.
+uses your own `code_for`, `BindError` and `Binding` as they were at the end of
+section 5, with `UnknownKey` carrying nothing (before task 2 of section 6).
 
 1. Given:
 

@@ -2,7 +2,7 @@
 pub enum BindError {
     UnknownKey,
     ZeroDelay,
-    TooSlow(u32, u32)
+    TooSlow(u32, u32),
 }
 
 #[derive(Debug, PartialEq)]
@@ -15,7 +15,7 @@ impl Binding {
     pub fn new(key: &str, delay_ms: u32) -> Result<Binding, BindError> {
         let code = match code_for(key) {
             Some(k) => k,
-            None => return Err(BindError::UnknownKey)
+            None => return Err(BindError::UnknownKey),
         };
 
         if delay_ms == 0 {
@@ -23,7 +23,7 @@ impl Binding {
         } else if delay_ms > 50 {
             Err(BindError::TooSlow(delay_ms, 50))
         } else {
-            Ok(Binding{
+            Ok(Binding {
                 code,
                 delay: delay_ms as u8,
             })
@@ -36,7 +36,9 @@ pub fn report(name: &str, delay: u32) -> String {
         Ok(Binding { delay, .. }) => format!("bound with a {delay}ms delay").to_string(),
         Err(BindError::UnknownKey) => String::from("no such key"),
         Err(BindError::ZeroDelay) => String::from("the delay must be at least 1ms"),
-        Err(BindError::TooSlow(provided, delay)) => format!("{provided}ms is over the {delay}ms limit").to_string()
+        Err(BindError::TooSlow(provided, delay)) => {
+            format!("{provided}ms is over the {delay}ms limit").to_string()
+        }
     }
 }
 
@@ -46,7 +48,7 @@ pub fn code_for(key: &str) -> Option<u8> {
         "esc" => Some(0x29),
         "tab" => Some(0x2B),
         "space" => Some(0x2C),
-        _ => None
+        _ => None,
     }
 }
 
@@ -74,6 +76,14 @@ pub fn code_or(name: &str, fallback: u8) -> u8 {
     code_for(name).unwrap_or(fallback)
 }
 
+#[derive(Debug, PartialEq)]
+pub enum LookupError {
+    NotFound
+}
+
+pub fn code_for_result() -> Result<u8, LookupError> {
+    
+}
 
 #[cfg(test)]
 mod tests {
@@ -105,8 +115,15 @@ mod tests {
 
     #[test]
     fn test_binding_ok() {
-        assert_eq!(Binding::new("enter", 50), Ok(Binding{code: 0x28, delay: 50}));
+        assert_eq!(
+            Binding::new("enter", 50),
+            Ok(Binding {
+                code: 0x28,
+                delay: 50
+            })
+        );
     }
+
 
     #[test]
     fn test_binding_err() {
@@ -119,6 +136,7 @@ mod tests {
 
     #[test]
     fn test_report() {
+        assert_eq!(report("esc", 10), "bound with a 10ms delay");
         assert_eq!(report("nope", 10), "no such key");
         assert_eq!(report("esc", 0), "the delay must be at least 1ms");
         assert_eq!(report("esc", 300), "300ms is over the 50ms limit");
