@@ -7,8 +7,31 @@ pub enum BindError {
 
 #[derive(Debug, PartialEq)]
 pub struct Binding {
-    
+    code: u8,
+    delay: u8,
 }
+
+impl Binding {
+    pub fn new(key: &str, delay_ms: u32) -> Result<Binding, BindError> {
+        let code = match code_for(key) {
+            Some(k) => k,
+            None => return Err(BindError::UnknownKey)
+        };
+
+        if delay_ms == 0 {
+            Err(BindError::ZeroDelay)
+        } else if delay_ms > 50 {
+            Err(BindError::TooSlow(delay_ms, 50))
+        } else {
+            Ok(Binding{
+                code,
+                delay: delay_ms as u8,
+            })
+        }
+    }
+}
+
+pub fn report(name: &str, delay: u32){}
 
 pub fn code_for(key: &str) -> Option<u8> {
     match key {
