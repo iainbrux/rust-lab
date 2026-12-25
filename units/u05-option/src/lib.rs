@@ -1,6 +1,6 @@
 #[derive(Debug, PartialEq)]
 pub enum BindError {
-    UnknownKey,
+    UnknownKey(String),
     ZeroDelay,
     TooSlow(u32, u32),
 }
@@ -15,7 +15,7 @@ impl Binding {
     pub fn new(key: &str, delay_ms: u32) -> Result<Binding, BindError> {
         let code = match code_for(key) {
             Some(k) => k,
-            None => return Err(BindError::UnknownKey),
+            None => return Err(BindError::UnknownKey(String::from(key))),
         };
 
         if delay_ms == 0 {
@@ -34,7 +34,7 @@ impl Binding {
 pub fn report(name: &str, delay: u32) -> String {
     match Binding::new(name, delay) {
         Ok(Binding { delay, .. }) => format!("bound with a {delay}ms delay").to_string(),
-        Err(BindError::UnknownKey) => String::from("no such key"),
+        Err(BindError::UnknownKey(..)) => format!("{name} is not a key").to_string(),
         Err(BindError::ZeroDelay) => String::from("the delay must be at least 1ms"),
         Err(BindError::TooSlow(provided, delay)) => {
             format!("{provided}ms is over the {delay}ms limit").to_string()
@@ -81,13 +81,31 @@ pub enum LookupError {
     NotFound
 }
 
-pub fn code_for_result() -> Result<u8, LookupError> {
-    
+pub fn code_for_result(key: &str) -> Result<u8, LookupError> {
+    if let Some(k) = code_for(key) {
+        Ok(k)
+    } else {
+        Err(LookupError::NotFound)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_zero_is_err() {
+        assert_eq!(Binding::new("esc", 0).is_err(), true)
+    }
+
+    #[test]
+    fn test_casts() {
+        assert_eq!(300u32 as u8, 44);
+        assert_eq!(256u32 as u8, 0);
+        assert_eq!(50u32 as u8, 50);
+        assert_eq!(100000.0f64 as u16, 65535);
+        assert_eq!(-500.0f64 as u16, 0);
+    }
 
     #[test]
     fn test_known_names() {
@@ -99,6 +117,12 @@ mod tests {
     fn test_unknown_names() {
         assert_eq!(code_for("ESC"), None);
         assert_eq!(code_for(""), None)
+    }
+
+    #[test]
+    fn test_code_for_result() {
+        assert_eq!(code_for_result("esc"), Ok(0x29));
+        assert_eq!(code_for_result("nope"), Err(LookupError::NotFound))
     }
 
     #[test]
@@ -127,20 +151,21 @@ mod tests {
 
     #[test]
     fn test_binding_err() {
-        assert_eq!(Binding::new("nope", 10), Err(BindError::UnknownKey));
+        assert_eq!(Binding::new("nope", 10), Err(BindError::UnknownKey(String::from("nope"))));
         assert_eq!(Binding::new("esc", 0), Err(BindError::ZeroDelay));
         assert_eq!(Binding::new("esc", 51), Err(BindError::TooSlow(51, 50)));
         assert_eq!(Binding::new("esc", 300), Err(BindError::TooSlow(300, 50)));
-        assert_eq!(Binding::new("nope", 0), Err(BindError::UnknownKey));
+        assert_eq!(Binding::new("nope", 0), Err(BindError::UnknownKey(String::from("nope"))));
     }
 
     #[test]
     fn test_report() {
         assert_eq!(report("esc", 10), "bound with a 10ms delay");
-        assert_eq!(report("nope", 10), "no such key");
+        assert_eq!(report("nope", 10), String::from("nope is not a key"));
+        assert_eq!(report("", 10), String::from(" is not a key"));
         assert_eq!(report("esc", 0), "the delay must be at least 1ms");
         assert_eq!(report("esc", 300), "300ms is over the 50ms limit");
-        assert_eq!(report("nope", 0), "no such key");
+        assert_eq!(report("nope", 0), String::from("nope is not a key"));
     }
 
     #[test]

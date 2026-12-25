@@ -526,40 +526,34 @@ the workspace.
 If clippy says `filter(..).next()` should be `.find(..)`, it is right: they do
 the same thing and `.find` says it directly.
 
-## 6. Compare and critique
+## 6. Quiz
 
-Put your code next to `crates/wh-proto/src/keys.rs` in `keyboard-cli`, the
-functions `name_for_usage`, `label` and `builtin_group`, and the test
-`builtin_groups`. Answer in `docs/critiques/u05b.md`:
+This section is a live quiz with Claude, not written answers. Once section 5
+is clean, say **"quiz me on U05b"**. Claude sends one short snippet or
+question at a time and you answer in a line or two. A wrong or half-right
+answer gets a follow-up question, not a mark. There is nothing to write in
+`docs/critiques/`.
 
-1. Their `label` is split in two: `name_for_usage` returns an `Option`, and
-   `label` adds the fallback. Yours does both in one function.
-   (a) Their `.map(str::to_string)` passes a method by name (section 3).
-   Write the closure it stands for. (`name_for_usage`'s `|&&(_, u)|` takes
-   the pair apart in the parameter, like `|&(k, _)|` in section 4; the `&&`
-   is U09's subject.)
-   (b) `name_for_usage` is also called directly from two other crates,
-   `wh-tui` and `wh-cli`. There is no need to open those callers (and
-   `run.rs` in `wh-cli` stays shut, as U05 said). If
-   `label` were the only function, what would a caller that wants "the name,
-   or nothing" have to do with the `String` it got back?
-2. `builtin_group` builds its list with `.map(|n| usage_for_name(n).unwrap())`.
-   Your `codes_for` uses `.filter_map` and skips unknown names.
-   (a) Suppose someone mistyped `"lshfit"` in the `"mods"` list. What happens
-   when `builtin_group("mods")` is called? What would happen if it used a
-   `.filter_map` like yours?
-   (b) Which line of `builtin_groups` would catch each of the two outcomes,
-   or would one of them slip through?
-   (c) So which is right for a list written into the source code, and which
-   for names a user typed, and why?
-3. Put your U05 `known_codes` next to your `codes_for`. Same examples, same
-   results. In each, point to the exact place where "skip the unknown names"
-   happens. Which version would you rather read cold in three weeks, and is
-   there anything the loop version can do more easily?
-4. `in_universe` (section 4) captures `universe`. Which of the three ways
-   from section 3 does it use, and what in its body tells you? Why would
-   your `longer_than` fail without `move`, when `in_universe` is fine
-   without it?
+Most questions are predict-then-check: does this compile, and if not, which
+error code? What does this print? Which test fails? When a prediction is
+worth testing, paste the snippet into a test in your crate and run it.
+
+Have `crates/wh-proto/src/keys.rs` open in `keyboard-cli`: `name_for_usage`,
+`label`, `builtin_group` and the test `builtin_groups`, plus `in_universe`
+from section 4. The quiz draws on these:
+
+- `.map(str::to_string)`, and the closure it stands for.
+- Why `name_for_usage` and `label` are two functions rather than one.
+- `builtin_group`'s `.map(|n| usage_for_name(n).unwrap())` against your
+  `.filter_map`, when a name in the list is misspelt.
+- Your U05 `known_codes` loop against your `codes_for` chain.
+- How `in_universe` captures `universe`, and why `longer_than` needs `move`.
+
+<!-- Trial format, agreed 2026-12-20, replacing the written critique. Claude:
+the five topics above are the old written questions 1(a), 1(b), 2(a)-(c), 3
+and 4. Ask them as snippets, one at a time, predict-first where possible.
+Keep run.rs, session.rs, replay.rs and cmds.rs shut: never quote them. -->
+
 
 ## 7. Self-check
 
