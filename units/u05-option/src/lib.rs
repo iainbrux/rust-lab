@@ -95,7 +95,7 @@ mod tests {
 
     #[test]
     fn test_zero_is_err() {
-        assert_eq!(Binding::new("esc", 0).is_err(), true)
+        assert!(Binding::new("esc", 0).is_err())
     }
 
     #[test]
