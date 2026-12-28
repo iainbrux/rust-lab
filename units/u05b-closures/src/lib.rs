@@ -35,6 +35,14 @@ pub fn require(key: &str) -> Result<u8, String> {
     code_of(key).ok_or_else(|| format!("no key named '{key}'"))
 }
 
+pub fn parse_delay(delay: &str) -> Result<u32, String> {
+    delay.parse::<u32>().map_err(|e| format!("not a delay: '{delay}' ({e})"))
+}
+
+pub fn longer_than(length: usize) -> impl Fn(&str) -> bool {
+    move |k| k.len() > length
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -44,7 +52,8 @@ mod tests {
         assert_eq!(code_of("enter"), Some(0x28));
         assert_eq!(code_of("space"), Some(0x2C));
         assert_eq!(code_of("ESC"), None);
-        assert_eq!(code_of(""), None)
+        assert_eq!(code_of(""), None);
+        assert_eq!(code_of("esc"), Some(0x29))
     }
 
     #[test]
@@ -77,5 +86,32 @@ mod tests {
         assert_eq!(require("esc"), Ok(0x29));
         assert_eq!(require("nope"), Err(String::from("no key named 'nope'")));
         assert_eq!(require(""), Err(String::from("no key named ''")))
+    }
+
+    #[test]
+    fn test_parse_delay() {
+        assert_eq!(parse_delay("300"), Ok(300));
+        assert_eq!(parse_delay("0"), Ok(0));
+        assert_eq!(parse_delay("abc"), Err(String::from("not a delay: 'abc' (invalid digit found in string)")));
+        assert_eq!(parse_delay(""), Err(String::from("not a delay: '' (cannot parse integer from empty string)")));
+        assert_eq!(parse_delay("-1"), Err(String::from("not a delay: '-1' (invalid digit found in string)")));
+    }
+
+    #[test]
+    fn test_longer_than() {
+        let f = longer_than(3);
+
+        assert!(f("space"));
+        assert!(f("enter"));
+        assert!(!f("esc"));
+        assert!(!longer_than(0)(""));
+        assert!(longer_than(0)("a"));
+    }
+
+    #[test]
+    fn experiments() {
+        let names = ["esc", "tab"];
+
+        names.iter().map(|n| { println!("looking at {n}"); n.len() });
     }
 }
